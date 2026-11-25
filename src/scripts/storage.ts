@@ -1,4 +1,4 @@
-import { initializeImageStorage } from '../data/image-storage.js'
+import { initializeImageStorage } from '../services/image-storage.service.js'
 
 try {
   await initializeImageStorage()

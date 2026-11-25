@@ -8,7 +8,7 @@ import {
   S3Client,
 } from '@aws-sdk/client-s3'
 import { config } from '../config/env.js'
-import { normalizeImage } from './image-processing.js'
+import { normalizeImage } from '../helpers/image-processing.js'
 
 const bucket = config.minio.bucket
 const publicEndpoint = config.minio.publicUrl.replace(/\/$/, '')
@@ -72,8 +72,8 @@ export async function checkImageStorage(): Promise<void> {
   }
 }
 
-export async function saveMedicineImage(file: Express.Multer.File): Promise<string> {
-  const body = await normalizeImage(file.buffer)
+export async function saveMedicineImage(buffer: Buffer): Promise<string> {
+  const body = await normalizeImage(buffer)
   const key = `${randomUUID()}.jpg`
   await client.send(new PutObjectCommand({
     Bucket: bucket,

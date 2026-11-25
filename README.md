@@ -4,9 +4,19 @@ Thư viện thông tin thuốc bằng tiếng Việt, dựng bằng Express/Pug 
 
 ## Chạy bằng Docker
 
-Tạo `.env` từ `.env.example`, thay tất cả placeholder bằng credential riêng rồi chạy `docker compose up --build -d`. Services `migrate` và `storage-init` chuẩn bị schema/bucket trước khi ứng dụng khởi động. Nếu cần dữ liệu demo, chạy `docker compose run --rm web npm run db:seed`. Mở `http://localhost:3000` và đăng nhập bằng tài khoản trong `.env`.
+Tạo `.env` từ `.env.example`, thay tất cả placeholder bằng credential riêng rồi chạy:
 
-Không deploy public ở giai đoạn này. Compose chỉ publish trên `127.0.0.1`; kiểm tra bind thực tế bằng `docker ps`. `compose.production.yaml` loại toàn bộ port publish khi merge với Compose local; production thực tế vẫn cần reverse proxy/TLS và URL storage riêng. `NODE_ENV=production` yêu cầu cookie secure, credential riêng và schema đã migrate. `.env.example` không chạy được trực tiếp.
+```sh
+docker compose up --build -d
+docker compose run --rm web npm run setup
+docker compose restart web
+```
+
+Compose chỉ khởi động `web`, `postgres` và `minio`. Lệnh `setup` chạy migration và chuẩn bị bucket MinIO theo yêu cầu, không tự chạy khi khởi động. Lần đầu chưa có schema/bucket, `web` có thể khởi động lại cho đến khi setup xong; dùng `run --rm` để chạy setup trong container tạm ngay cả khi `web` chưa sẵn sàng. Có thể chạy riêng `npm run db:migrate` hoặc `npm run storage:setup` bằng cùng lệnh `docker compose run --rm web`.
+
+Nếu cần dữ liệu demo, chạy `docker compose run --rm web npm run db:seed`. Mở `http://localhost:3000` và đăng nhập bằng tài khoản trong `.env`.
+
+Không deploy public ở giai đoạn này. Compose dùng tên container `kusuriso-<service>` và publish trên `0.0.0.0` để truy cập qua mạng LAN; kiểm tra bind thực tế bằng `docker ps`. `compose.production.yaml` loại toàn bộ port publish khi merge với Compose local; production thực tế vẫn cần reverse proxy/TLS và URL storage riêng. `NODE_ENV=production` yêu cầu cookie secure, credential riêng và schema đã migrate. `.env.example` không chạy được trực tiếp.
 
 PostgreSQL, MinIO và Kusuriso giữ dữ liệu riêng; PostgreSQL và MinIO dùng named volumes. MinIO Console ở `http://localhost:9001`. Compose dùng image MinIO được lưu trữ tại `bitnamilegacy`, chỉ dành cho môi trường học tập/phát triển; hãy thay image bằng bản MinIO đang được hỗ trợ trước khi triển khai thực tế.
 
@@ -20,10 +30,38 @@ Cần có PostgreSQL và MinIO. Sao chép `.env.example` thành `.env`, cập nh
 
 ```sh
 npm install
+npm run build
+npm run setup
 npm run dev
 ```
 
-Chạy `npm run build`, `npm run db:migrate`, `npm run storage:setup`, rồi `npm run db:seed` nếu cần dữ liệu demo, trước khi chạy `npm run start:prod`. Runtime chỉ kết nối và kiểm tra schema/bucket. Production không cho seed demo. `DATABASE_URL` được ưu tiên hoàn toàn so với các biến `PG*`.
+Chạy `npm run db:seed` nếu cần dữ liệu demo. Để chạy bản build, dùng `npm run start:prod` sau khi setup. Runtime chỉ kết nối và kiểm tra schema/bucket. Production không cho seed demo. `DATABASE_URL` được ưu tiên hoàn toàn so với các biến `PG*`.
+
+## Cấu trúc mã nguồn
+
+Mã TypeScript của ứng dụng nằm trong `src/`, tổ chức theo layer:
+
+```text
+src/
+  app.ts          # Lắp ráp Express và middleware
+  server.ts       # Khởi động server, kiểm tra dependency, shutdown
+  config/         # Đọc và kiểm tra cấu hình
+  routes/         # Khai báo URL và chuỗi middleware/controller
+  controllers/    # Nhận request, render Pug hoặc trả JSON/redirect
+  services/       # Nghiệp vụ, auth và xử lý vòng đời ảnh
+  repositories/   # Truy vấn PostgreSQL
+  models/         # Kiểu dữ liệu thuốc, input và API response
+  validators/     # Kiểm tra dữ liệu thuốc
+  mappers/        # Chuyển dữ liệu form/model/API
+  middlewares/    # Session, origin, upload, rate limit, log và lỗi
+  helpers/        # Hàm hỗ trợ dùng chung và xử lý ảnh
+  database/       # Connection pool, migration và seed
+  scripts/        # Lệnh chạy tay cho database/storage
+  views/          # Template Pug
+  public/         # CSS, JavaScript trình duyệt và ảnh
+```
+
+Luồng request: `routes → controllers → services → repositories`. Service storage giao tiếp với MinIO. Controller web và API dùng chung service; service không phụ thuộc Express. `tests/`, tài liệu và cấu hình công cụ nằm ở thư mục gốc. Build biên dịch TypeScript và sao chép `views/`, `public/` vào `dist/`, giữ nguyên entrypoint `dist/server.js` và các script `dist/scripts/*.js` cho Docker. Đường dẫn template/static dựa theo vị trí `app`, dùng được cả khi chạy dev trong `src/` và chạy bản build trong `dist/`.
 
 ## Kiểm tra
 

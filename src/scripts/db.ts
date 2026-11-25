@@ -1,4 +1,4 @@
-import { checkDatabaseSchema, migrateDatabase, pool, seedDatabase, waitForDatabase } from '../data/database.js'
+import { checkDatabaseSchema, migrateDatabase, pool, seedDatabase, waitForDatabase } from '../database/database.js'
 
 try {
   await waitForDatabase()

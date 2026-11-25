@@ -7,7 +7,7 @@
   "private": true,
   "scripts": {
     "clean": "rm -rf dist",
-    "build": "npm run clean && tsc",
+    "build": "npm run clean && tsc && cp -R src/views src/public dist/",
     "typecheck": "tsc --noEmit",
     "test": "vitest run tests/unit",
     "test:integration": "vitest run tests/integration",
@@ -16,9 +16,10 @@
     "db:migrate": "node dist/scripts/db.js migrate",
     "db:seed": "node dist/scripts/db.js seed",
     "storage:setup": "node dist/scripts/storage.js",
+    "setup": "npm run db:migrate && npm run storage:setup",
     "start": "npm run build && node dist/server.js",
     "start:prod": "node dist/server.js",
-    "dev": "tsx watch server.ts"
+    "dev": "tsx watch src/server.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1145.0",

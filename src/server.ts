@@ -1,7 +1,7 @@
 import { app } from './app.js'
 import { config } from './config/env.js'
-import { checkDatabaseSchema, pool, waitForDatabase } from './data/database.js'
-import { checkImageStorage } from './data/image-storage.js'
+import { checkDatabaseSchema, pool, waitForDatabase } from './database/database.js'
+import { checkImageStorage } from './services/image-storage.service.js'
 
 try {
   await Promise.all([waitForDatabase(), checkImageStorage()])

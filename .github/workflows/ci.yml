@@ -84,6 +84,8 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: docker compose up --build -d
+      - run: docker compose run --rm web npm run setup
+      - run: docker compose restart web
       - run: docker compose run --rm web npm run db:seed
       - run: npm run test:e2e
       - if: always()

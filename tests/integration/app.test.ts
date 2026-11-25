@@ -18,8 +18,8 @@ process.env.MINIO_BUCKET = 'medicines'
 process.env.MINIO_ACCESS_KEY = 'test-storage-user'
 process.env.MINIO_SECRET_KEY = 'test-storage-password'
 
-const { app } = await import('../../app.js')
-const { migrateDatabase, pool, seedDatabase } = await import('../../data/database.js')
+const { app } = await import('../../src/app.js')
+const { migrateDatabase, pool, seedDatabase } = await import('../../src/database/database.js')
 const origin = 'http://localhost'
 
 beforeAll(async () => {
@@ -29,6 +29,36 @@ beforeAll(async () => {
 afterAll(async () => { await pool.end() })
 
 describe('search safety', () => {
+  it('serves static assets at their existing URLs', async () => {
+    for (const [path, contentType] of [
+      ['/styles.css', 'text/css'], ['/app.js', 'javascript'], ['/medicine-photo.jpg', 'image/jpeg'],
+    ]) {
+      const asset = await request(app).get(path)
+      expect(asset.status).toBe(200)
+      expect(asset.headers['content-type']).toContain(contentType)
+    }
+  })
+  it('renders web search and detail pages', async () => {
+    const page = await request(app).get('/').query({ q: 'Panadol' })
+    expect(page.status).toBe(200)
+    expect(page.text).toContain('Paracetamol')
+    const detail = await request(app).get('/thuoc/paracetamol')
+    expect(detail.status).toBe(200)
+    expect(detail.text).toContain('Acetaminophen')
+    expect((await request(app).get('/thuoc/missing-medicine')).status).toBe(404)
+  })
+  it('keeps legacy and v1 detail/by-slug responses and route ordering', async () => {
+    for (const prefix of ['/api/medicines', '/api/v1/medicines']) {
+      const result = await request(app).get(`${prefix}/by-slug`).query({ slugs: 'ibuprofen,paracetamol' })
+      expect(result.status).toBe(200)
+      expect(result.body.map((medicine: { slug: string }) => medicine.slug)).toEqual(['ibuprofen', 'paracetamol'])
+      const detail = await request(app).get(`${prefix}/paracetamol`)
+      expect(detail.status).toBe(200)
+      expect(detail.body).toHaveProperty(prefix.includes('/v1/') ? 'genericName' : 'generic_name', 'Acetaminophen')
+      expect(detail.body).not.toHaveProperty('id')
+      expect((await request(app).get(`${prefix}/missing-medicine`)).status).toBe(404)
+    }
+  })
   it.each(['paracetamol', 'acetaminophen', 'Panadol'])('finds Paracetamol by %s', async (query) => {
     const result = await request(app).get('/api/medicines').query({ q: query })
     expect(result.status).toBe(200)
@@ -53,7 +83,7 @@ describe('search safety', () => {
     expect((await request(app).get('/api/v1/medicines').query({ limit: 0 })).status).toBe(400)
   })
   it('connects through DATABASE_URL despite conflicting PG host fields', async () => {
-    const { parseConfig } = await import('../../config/env.js')
+    const { parseConfig } = await import('../../src/config/env.js')
     const database = parseConfig({ ...process.env, PGHOST: 'invalid.example',
       DATABASE_URL: `postgres://${process.env.PGUSER}:${process.env.PGPASSWORD}@127.0.0.1:${process.env.PGPORT}/${process.env.PGDATABASE}` }).database
     const { Pool } = await import('pg')
@@ -64,6 +94,56 @@ describe('search safety', () => {
 })
 
 describe('admin and HTTP boundaries', () => {
+  it('supports the admin create, edit and delete workflow', async () => {
+    const login = await request(app).post('/admin/login').set('Host', 'localhost').set('Origin', origin)
+      .send('username=test-admin&password=test-admin-password-123')
+    const cookie = login.headers['set-cookie']
+    expect((await request(app).get('/admin/new').set('Cookie', cookie)).status).toBe(200)
+    const fields = {
+      name: 'Layer workflow test', generic_name: 'Layer generic', brands: 'Brand one,Brand two',
+      category: 'Test', summary: 'Summary', description: 'Description', uses: 'Uses', directions: 'Directions',
+      side_effects: 'Effects', warnings: 'Warnings',
+    }
+    let id: string | undefined
+    try {
+      const created = await request(app).post('/admin/new').set('Host', 'localhost').set('Origin', origin)
+        .set('Cookie', cookie).type('form').send(fields)
+      expect(created.headers.location).toBe('/admin?status=created')
+      const { rows } = await pool.query<{ id: string; slug: string }>('SELECT id, slug FROM medicines WHERE name = $1', [fields.name])
+      id = rows[0]?.id
+      expect(id).toBeDefined()
+      const edit = await request(app).get(`/admin/${id}/edit`).set('Cookie', cookie)
+      expect(edit.status).toBe(200)
+      expect(edit.text).toContain(fields.name)
+      const invalid = await request(app).post(`/admin/${id}`).set('Host', 'localhost').set('Origin', origin)
+        .set('Cookie', cookie).type('form').send({ ...fields, summary: '' })
+      expect(invalid.status).toBe(400)
+      expect(invalid.text).toContain(fields.name)
+      expect(invalid.text).toContain(`/admin/${id}`)
+      const updated = await request(app).post(`/admin/${id}`).set('Host', 'localhost').set('Origin', origin)
+        .set('Cookie', cookie).type('form').send({ ...fields, name: 'Updated workflow test' })
+      expect(updated.headers.location).toBe('/admin?status=saved')
+      expect((await request(app).get(`/api/v1/medicines/${rows[0].slug}`)).body.name).toBe('Updated workflow test')
+      const deleted = await request(app).post(`/admin/${id}/delete`).set('Host', 'localhost').set('Origin', origin)
+        .set('Cookie', cookie)
+      expect(deleted.headers.location).toBe('/admin?status=deleted')
+      expect((await request(app).get(`/api/v1/medicines/${rows[0].slug}`)).status).toBe(404)
+    } finally {
+      if (id) await pool.query('DELETE FROM medicines WHERE id = $1', [id])
+    }
+  })
+  it('redirects authenticated login pages and clears the session on logout', async () => {
+    const login = await request(app).post('/admin/login').set('Host', 'localhost').set('Origin', origin)
+      .send('username=test-admin&password=test-admin-password-123')
+    const cookie = login.headers['set-cookie']
+    expect((await request(app).get('/admin/login').set('Cookie', cookie)).headers.location).toBe('/admin')
+    const logout = await request(app).post('/admin/logout').set('Host', 'localhost').set('Origin', origin).set('Cookie', cookie)
+    expect(logout.headers.location).toBe('/')
+    expect(logout.headers['set-cookie'][0]).toContain('kusuriso_admin=;')
+  })
+  it('treats malformed session cookies as unauthenticated', async () => {
+    expect((await request(app).get('/admin').set('Cookie', 'kusuriso_admin=%')).headers.location).toBe('/admin/login')
+  })
   it('protects admin and supports login', async () => {
     expect((await request(app).get('/admin')).status).toBe(302)
     const failed = await request(app).post('/admin/login').set('Host', 'localhost').set('Origin', origin).send('username=test-admin&password=wrong')

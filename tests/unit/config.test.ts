@@ -9,7 +9,7 @@ const valid = {
 }
 
 Object.assign(process.env, valid)
-const { parseConfig } = await import('../../config/env.js')
+const { parseConfig } = await import('../../src/config/env.js')
 
 describe('environment configuration', () => {
   it('uses DATABASE_URL exclusively when present', () => {

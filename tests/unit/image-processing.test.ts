@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import sharp from 'sharp'
-import { normalizeImage } from '../../data/image-processing.js'
+import { normalizeImage } from '../../src/helpers/image-processing.js'
 
 describe('image normalization', () => {
   it('rejects non-image content even when presented as an image', async () => {

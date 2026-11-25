@@ -1,66 +1,7 @@
 import { randomUUID } from 'node:crypto'
-import { pool } from './database.js'
-
-export type Medicine = {
-  id: string
-  slug: string
-  name: string
-  generic_name: string
-  brands: string[]
-  category: string
-  summary: string
-  description: string
-  uses: string
-  directions: string
-  side_effects: string
-  warnings: string
-  image_url: string | null
-  featured: boolean
-  is_demo: boolean
-  created_at: Date
-  updated_at: Date
-}
-
-export type MedicineInput = Omit<Medicine, 'id' | 'slug' | 'created_at' | 'updated_at' | 'is_demo'> & {
-  slug?: string
-}
-
-export type PublicMedicine = {
-  slug: string
-  name: string
-  genericName: string
-  brands: string[]
-  category: string
-  summary: string
-  description: string
-  uses: string
-  directions: string
-  sideEffects: string
-  warnings: string
-  imageUrl: string | null
-  featured: boolean
-  isDemo: boolean
-}
-
-export function toPublicMedicine(medicine: Medicine): PublicMedicine {
-  return {
-    slug: medicine.slug, name: medicine.name, genericName: medicine.generic_name, brands: medicine.brands,
-    category: medicine.category, summary: medicine.summary, description: medicine.description,
-    uses: medicine.uses, directions: medicine.directions, sideEffects: medicine.side_effects,
-    warnings: medicine.warnings, imageUrl: medicine.image_url, featured: medicine.featured,
-    isDemo: medicine.is_demo,
-  }
-}
-
-export function toLegacyMedicine(medicine: Medicine): Record<string, unknown> {
-  return {
-    slug: medicine.slug, name: medicine.name, generic_name: medicine.generic_name, brands: medicine.brands,
-    category: medicine.category, summary: medicine.summary, description: medicine.description,
-    uses: medicine.uses, directions: medicine.directions, side_effects: medicine.side_effects,
-    warnings: medicine.warnings, image_url: medicine.image_url, featured: medicine.featured,
-    is_demo: medicine.is_demo,
-  }
-}
+import { pool } from '../database/database.js'
+import { slugify } from '../helpers/string.js'
+import type { Medicine, MedicineInput } from '../models/medicine.model.js'
 
 export async function searchMedicines(query = '', category = '', limit = 30, offset = 0): Promise<Medicine[]> {
   const conditions: string[] = []
@@ -159,11 +100,3 @@ export async function deleteMedicine(id: string): Promise<Medicine | undefined> 
   return rows[0]
 }
 
-function slugify(value: string): string {
-  return value
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-|-$/g, '') || 'thuoc'
-}
