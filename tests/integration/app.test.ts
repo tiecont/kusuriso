@@ -23,6 +23,45 @@ const { migrateDatabase, pool, seedDatabase } = await import('../../src/database
 const imageStorage = await import('../../src/services/image-storage.service.js')
 const origin = 'http://localhost'
 
+function extractCsrfToken(html: string): string {
+  const match = html.match(/<input[^>]*name="_csrf"[^>]*value="([^"]+)"/)
+  expect(match?.[1]).toBeTruthy()
+  return match![1]!
+}
+
+function cookiePair(setCookieHeaders: string[] | string | undefined): string[] {
+  if (!setCookieHeaders) return []
+  const list = Array.isArray(setCookieHeaders) ? setCookieHeaders : [setCookieHeaders]
+  return list.map((header) => header.split(';')[0]!)
+}
+
+async function getLoginCsrf() {
+  const loginPage = await request(app).get('/admin/login')
+  expect(loginPage.status).toBe(200)
+  return {
+    csrfToken: extractCsrfToken(loginPage.text),
+    csrfCookies: cookiePair(loginPage.headers['set-cookie']),
+  }
+}
+
+async function loginAsAdmin() {
+  const { csrfToken, csrfCookies } = await getLoginCsrf()
+  const login = await request(app)
+    .post('/admin/login')
+    .set('Host', 'localhost')
+    .set('Origin', origin)
+    .set('Cookie', csrfCookies)
+    .type('form')
+    .send({ _csrf: csrfToken, username: 'test-admin', password: 'test-admin-password-123' })
+  expect(login.status).toBe(302)
+  expect(login.headers.location).toBe('/admin')
+  return {
+    cookies: [...csrfCookies, ...cookiePair(login.headers['set-cookie'])],
+    adminCookies: cookiePair(login.headers['set-cookie']),
+    csrfToken,
+  }
+}
+
 beforeAll(async () => {
   await migrateDatabase()
   await seedDatabase()
@@ -112,14 +151,12 @@ describe('search safety', () => {
 
 describe('admin and HTTP boundaries', () => {
   it('supports the admin create, edit and delete workflow', async () => {
-    const login = await request(app)
-      .post('/admin/login')
-      .set('Host', 'localhost')
-      .set('Origin', origin)
-      .send('username=test-admin&password=test-admin-password-123')
-    const cookie = login.headers['set-cookie']
-    expect((await request(app).get('/admin/new').set('Cookie', cookie)).status).toBe(200)
+    const { cookies: cookie, csrfToken } = await loginAsAdmin()
+    const newPage = await request(app).get('/admin/new').set('Cookie', cookie)
+    expect(newPage.status).toBe(200)
+    expect(extractCsrfToken(newPage.text)).toBe(csrfToken)
     const fields = {
+      _csrf: csrfToken,
       name: 'Layer workflow test',
       generic_name: 'Layer generic',
       brands: 'Brand one,Brand two',
@@ -150,6 +187,7 @@ describe('admin and HTTP boundaries', () => {
       const edit = await request(app).get(`/admin/${id}/edit`).set('Cookie', cookie)
       expect(edit.status).toBe(200)
       expect(edit.text).toContain(fields.name)
+      expect(extractCsrfToken(edit.text)).toBe(csrfToken)
       const invalid = await request(app)
         .post(`/admin/${id}`)
         .set('Host', 'localhost')
@@ -160,6 +198,7 @@ describe('admin and HTTP boundaries', () => {
       expect(invalid.status).toBe(400)
       expect(invalid.text).toContain(fields.name)
       expect(invalid.text).toContain(`/admin/${id}`)
+      expect(extractCsrfToken(invalid.text)).toBe(csrfToken)
       const updated = await request(app)
         .post(`/admin/${id}`)
         .set('Host', 'localhost')
@@ -174,54 +213,185 @@ describe('admin and HTTP boundaries', () => {
         .set('Host', 'localhost')
         .set('Origin', origin)
         .set('Cookie', cookie)
+        .type('form')
+        .send({ _csrf: csrfToken })
       expect(deleted.headers.location).toBe('/admin?status=deleted')
       expect((await request(app).get(`/api/v1/medicines/${rows[0].slug}`)).status).toBe(404)
     } finally {
       if (id) await pool.query('DELETE FROM medicines WHERE id = $1', [id])
     }
   })
-  it('redirects authenticated login pages and clears the session on logout', async () => {
-    const login = await request(app)
-      .post('/admin/login')
-      .set('Host', 'localhost')
-      .set('Origin', origin)
-      .send('username=test-admin&password=test-admin-password-123')
-    const cookie = login.headers['set-cookie']
+  it('redirects authenticated login pages, revokes JWT on logout, and rejects replayed tokens', async () => {
+    const { cookies: cookie, adminCookies, csrfToken } = await loginAsAdmin()
     expect((await request(app).get('/admin/login').set('Cookie', cookie)).headers.location).toBe('/admin')
+    expect((await request(app).get('/admin').set('Cookie', adminCookies)).status).toBe(200)
+
     const logout = await request(app)
       .post('/admin/logout')
       .set('Host', 'localhost')
       .set('Origin', origin)
       .set('Cookie', cookie)
+      .type('form')
+      .send({ _csrf: csrfToken })
     expect(logout.headers.location).toBe('/')
     expect(logout.headers['set-cookie'][0]).toContain('kusuriso_admin=;')
+
+    const replayedGet = await request(app).get('/admin').set('Cookie', adminCookies)
+    expect(replayedGet.status).toBe(302)
+    expect(replayedGet.headers.location).toBe('/admin/login')
+
+    const replayedPost = await request(app)
+      .post('/admin/new')
+      .set('Host', 'localhost')
+      .set('Origin', origin)
+      .set('Cookie', cookie)
+      .type('form')
+      .send({ _csrf: csrfToken, name: 'Replay attempt' })
+    expect(replayedPost.status).toBe(302)
+    expect(replayedPost.headers.location).toBe('/admin/login')
   })
   it('treats malformed session cookies as unauthenticated', async () => {
     expect((await request(app).get('/admin').set('Cookie', 'kusuriso_admin=%')).headers.location).toBe('/admin/login')
   })
   it('protects admin and supports login', async () => {
     expect((await request(app).get('/admin')).status).toBe(302)
+    const { csrfToken, csrfCookies } = await getLoginCsrf()
     const failed = await request(app)
       .post('/admin/login')
       .set('Host', 'localhost')
       .set('Origin', origin)
-      .send('username=test-admin&password=wrong')
+      .set('Cookie', csrfCookies)
+      .type('form')
+      .send({ _csrf: csrfToken, username: 'test-admin', password: 'wrong' })
     expect(failed.headers.location).toBe('/admin/login?error=1')
     const success = await request(app)
       .post('/admin/login')
       .set('Host', 'localhost')
       .set('Origin', origin)
-      .send('username=test-admin&password=test-admin-password-123')
+      .set('Cookie', csrfCookies)
+      .type('form')
+      .send({ _csrf: csrfToken, username: 'test-admin', password: 'test-admin-password-123' })
     expect(success.status).toBe(302)
     expect(success.headers['set-cookie']).toBeDefined()
   })
+  it('rejects missing or tampered CSRF tokens with 403 across all admin POST routes and supports multipart CSRF', async () => {
+    const { csrfToken: loginCsrf, csrfCookies: loginCookies } = await getLoginCsrf()
+    expect(
+      (
+        await request(app)
+          .post('/admin/login')
+          .set('Host', 'localhost')
+          .set('Origin', origin)
+          .type('form')
+          .send({ username: 'test-admin', password: 'test-admin-password-123' })
+      ).status,
+    ).toBe(403)
+    expect(
+      (
+        await request(app)
+          .post('/admin/login')
+          .set('Host', 'localhost')
+          .set('Origin', origin)
+          .set('Cookie', loginCookies)
+          .type('form')
+          .send({ _csrf: `${loginCsrf.slice(0, -1)}0`, username: 'test-admin', password: 'test-admin-password-123' })
+      ).status,
+    ).toBe(403)
+
+    const { cookies, csrfToken } = await loginAsAdmin()
+    const { rows } = await pool.query<{ id: string }>('SELECT id FROM medicines LIMIT 1')
+    const existingId = rows[0]!.id
+
+    for (const target of ['/admin/logout', '/admin/new', `/admin/${existingId}`, `/admin/${existingId}/delete`]) {
+      expect(
+        (
+          await request(app)
+            .post(target)
+            .set('Host', 'localhost')
+            .set('Origin', origin)
+            .set('Cookie', cookies)
+            .type('form')
+            .send({})
+        ).status,
+      ).toBe(403)
+      expect(
+        (
+          await request(app)
+            .post(target)
+            .set('Host', 'localhost')
+            .set('Origin', origin)
+            .set('Cookie', cookies)
+            .type('form')
+            .send({ _csrf: 'tampered.token' })
+        ).status,
+      ).toBe(403)
+    }
+
+    // Multipart upload without CSRF returns 403
+    expect(
+      (
+        await request(app)
+          .post('/admin/new')
+          .set('Host', 'localhost')
+          .set('Origin', origin)
+          .set('Cookie', cookies)
+          .field('name', 'Missing CSRF multipart')
+          .attach('image', Buffer.from([0x89, 0x50, 0x4e, 0x47]), { filename: 'ok.png', contentType: 'image/png' })
+      ).status,
+    ).toBe(403)
+
+    // Multipart upload with valid _csrf succeeds
+    const saveMock = vi
+      .spyOn(imageStorage, 'saveMedicineImage')
+      .mockResolvedValue('http://127.0.0.1:9000/medicines/ok.jpg')
+    let createdId: string | undefined
+    try {
+      const multipartCreate = await request(app)
+        .post('/admin/new')
+        .set('Host', 'localhost')
+        .set('Origin', origin)
+        .set('Cookie', cookies)
+        .field('_csrf', csrfToken)
+        .field('name', 'Multipart CSRF test')
+        .field('category', 'Test')
+        .field('summary', 'Summary')
+        .field('description', 'Description')
+        .field('uses', 'Uses')
+        .field('directions', 'Directions')
+        .field('side_effects', 'Effects')
+        .field('warnings', 'Warnings')
+        .attach('image', Buffer.from([0x89, 0x50, 0x4e, 0x47]), { filename: 'ok.png', contentType: 'image/png' })
+      expect(multipartCreate.status).toBe(302)
+      expect(multipartCreate.headers.location).toBe('/admin?status=created')
+      const createdRow = await pool.query<{ id: string }>('SELECT id FROM medicines WHERE name = $1', [
+        'Multipart CSRF test',
+      ])
+      createdId = createdRow.rows[0]?.id
+      expect(createdId).toBeDefined()
+
+      const headerCsrfUpdate = await request(app)
+        .post(`/admin/${createdId}`)
+        .set('Host', 'localhost')
+        .set('Origin', origin)
+        .set('Cookie', cookies)
+        .set('x-csrf-token', csrfToken)
+        .field('name', 'Multipart header CSRF test')
+        .field('category', 'Test')
+        .field('summary', 'Summary')
+        .field('description', 'Description')
+        .field('uses', 'Uses')
+        .field('directions', 'Directions')
+        .field('side_effects', 'Effects')
+        .field('warnings', 'Warnings')
+      expect(headerCsrfUpdate.status).toBe(302)
+      expect(headerCsrfUpdate.headers.location).toBe('/admin?status=saved')
+    } finally {
+      saveMock.mockRestore()
+      if (createdId) await pool.query('DELETE FROM medicines WHERE id = $1', [createdId])
+    }
+  })
   it('rejects foreign origins and invalid UUIDs', async () => {
-    const login = await request(app)
-      .post('/admin/login')
-      .set('Host', 'localhost')
-      .set('Origin', origin)
-      .send('username=test-admin&password=test-admin-password-123')
-    const cookie = login.headers['set-cookie']
+    const { cookies: cookie, csrfToken } = await loginAsAdmin()
     expect(
       (await request(app).post('/admin/new').set('Origin', 'https://foreign.example').set('Cookie', cookie)).status,
     ).toBe(403)
@@ -233,6 +403,8 @@ describe('admin and HTTP boundaries', () => {
           .set('Host', 'localhost')
           .set('Origin', origin)
           .set('Cookie', cookie)
+          .type('form')
+          .send({ _csrf: csrfToken })
       ).status,
     ).toBe(400)
     expect(
@@ -242,32 +414,26 @@ describe('admin and HTTP boundaries', () => {
           .set('Host', 'localhost')
           .set('Origin', origin)
           .set('Cookie', cookie)
+          .type('form')
+          .send({ _csrf: csrfToken })
       ).status,
     ).toBe(400)
   })
   it('renders four admin table cells per row', async () => {
-    const login = await request(app)
-      .post('/admin/login')
-      .set('Host', 'localhost')
-      .set('Origin', origin)
-      .send('username=test-admin&password=test-admin-password-123')
-    const page = await request(app).get('/admin').set('Cookie', login.headers['set-cookie'])
+    const { cookies } = await loginAsAdmin()
+    const page = await request(app).get('/admin').set('Cookie', cookies)
     expect(page.status).toBe(200)
     expect(page.text).toMatch(/<tr>\s*<td>[\s\S]*?<\/td>\s*<td>[\s\S]*?<\/td>\s*<td>[\s\S]*?<\/td>\s*<td>/)
   })
   it('rejects disguised image content and preserves form data on validation errors', async () => {
-    const login = await request(app)
-      .post('/admin/login')
-      .set('Host', 'localhost')
-      .set('Origin', origin)
-      .send('username=test-admin&password=test-admin-password-123')
-    const cookie = login.headers['set-cookie']
+    const { cookies: cookie, csrfToken } = await loginAsAdmin()
     const invalid = await request(app)
       .post('/admin/new')
       .set('Host', 'localhost')
       .set('Origin', origin)
       .set('Cookie', cookie)
-      .send('name=Kept+name')
+      .type('form')
+      .send({ _csrf: csrfToken, name: 'Kept name' })
     expect(invalid.status).toBe(400)
     expect(invalid.text).toContain('Kept name')
     const fake = await request(app)
@@ -275,6 +441,7 @@ describe('admin and HTTP boundaries', () => {
       .set('Host', 'localhost')
       .set('Origin', origin)
       .set('Cookie', cookie)
+      .field('_csrf', csrfToken)
       .field('name', 'Upload test')
       .field('category', 'Test')
       .field('summary', 'Summary')
@@ -331,19 +498,24 @@ describe('admin and HTTP boundaries', () => {
     }
   })
   it('limits repeated login attempts', async () => {
+    const { csrfToken, csrfCookies } = await getLoginCsrf()
     for (let attempt = 0; attempt < 8; attempt += 1) {
       const response = await request(app)
         .post('/admin/login')
         .set('Host', 'localhost')
         .set('Origin', origin)
-        .send('username=rate-limit-target&password=wrong')
+        .set('Cookie', csrfCookies)
+        .type('form')
+        .send({ _csrf: csrfToken, username: 'rate-limit-target', password: 'wrong' })
       expect(response.status).toBe(302)
     }
     const blocked = await request(app)
       .post('/admin/login')
       .set('Host', 'localhost')
       .set('Origin', origin)
-      .send('username=rate-limit-target&password=wrong')
+      .set('Cookie', csrfCookies)
+      .type('form')
+      .send({ _csrf: csrfToken, username: 'rate-limit-target', password: 'wrong' })
     expect(blocked.status).toBe(429)
   })
 })

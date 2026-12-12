@@ -1,8 +1,10 @@
 import type { Request, Response } from 'express'
 import { adminCookieName } from '../config/auth.js'
 import { config } from '../config/env.js'
+import { cookieValue } from '../helpers/request.js'
 import { stringValue } from '../helpers/string.js'
-import { authenticateAdmin } from '../services/auth.service.js'
+import { clearCsrfCookie } from '../middlewares/csrf.middleware.js'
+import { authenticateAdmin, revokeAdminToken } from '../services/auth.service.js'
 
 export function loginForm(req: Request, res: Response) {
   if (res.locals.isAdmin) return res.redirect('/admin')
@@ -25,7 +27,14 @@ export function login(req: Request, res: Response) {
   res.redirect('/admin')
 }
 
-export function logout(_req: Request, res: Response) {
-  res.clearCookie(adminCookieName, { httpOnly: true, sameSite: 'strict', path: '/' })
+export function logout(req: Request, res: Response) {
+  revokeAdminToken(cookieValue(req, adminCookieName))
+  res.clearCookie(adminCookieName, {
+    httpOnly: true,
+    sameSite: 'strict',
+    secure: config.jwt.cookieSecure,
+    path: '/',
+  })
+  clearCsrfCookie(res)
   res.redirect('/')
 }

@@ -19,6 +19,7 @@
     "db:migrate": "node dist/scripts/db.js migrate",
     "db:seed": "node dist/scripts/db.js seed",
     "storage:setup": "node dist/scripts/storage.js",
+    "auth:hash-password": "node dist/scripts/hash-password.js",
     "setup": "npm run db:migrate && npm run storage:setup",
     "start": "npm run build && node dist/server.js",
     "start:prod": "node dist/server.js",

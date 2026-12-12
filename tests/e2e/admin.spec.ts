@@ -6,15 +6,19 @@ test('admin table and actions remain usable', async ({ page }) => {
   const password = process.env.E2E_ADMIN_PASSWORD
   if (!username || !password) throw new Error('Set E2E_ADMIN_USER and E2E_ADMIN_PASSWORD')
   await page.goto('/admin/login')
+  await expect(page.locator('form.auth-form input[name="_csrf"]')).toHaveValue(/^[0-9a-f]+\.[0-9a-f]+$/i)
   await page.getByLabel('Tên đăng nhập').fill(username)
   await page.getByLabel('Mật khẩu').fill(password)
   await page.getByRole('button', { name: 'Đăng nhập' }).click()
   await expect(page).toHaveURL(/\/admin$/)
+  await expect(page.locator('form.logout-form input[name="_csrf"]')).toHaveValue(/^[0-9a-f]+\.[0-9a-f]+$/i)
   const firstRow = page.locator('.medicine-table tbody tr').first()
   await expect(firstRow.locator('td')).toHaveCount(4)
+  await expect(firstRow.locator('input[name="_csrf"]')).toHaveValue(/^[0-9a-f]+\.[0-9a-f]+$/i)
   await expect(firstRow.getByRole('link', { name: 'Sửa' })).toBeVisible()
   await expect(firstRow.getByRole('button', { name: 'Xóa' })).toBeVisible()
   await firstRow.getByRole('link', { name: 'Sửa' }).click()
+  await expect(page.locator('form.medicine-editor input[name="_csrf"]')).toHaveValue(/^[0-9a-f]+\.[0-9a-f]+$/i)
   await expect(page.getByRole('button', { name: 'Lưu thay đổi' })).toBeVisible()
 })
 
@@ -65,4 +69,34 @@ test('admin can create, edit, and delete a medicine', async ({ page }, testInfo)
   await editedRow.getByRole('button', { name: 'Xóa' }).click()
   await expect(page).toHaveURL(/\/admin\?status=deleted/)
   await expect(page.locator('.medicine-table tbody tr', { hasText: name })).toHaveCount(0)
+})
+
+test('rejects invalid CSRF tokens and revokes admin JWT after logout', async ({ context, page }) => {
+  const username = process.env.E2E_ADMIN_USER
+  const password = process.env.E2E_ADMIN_PASSWORD
+  if (!username || !password) throw new Error('Set E2E_ADMIN_USER and E2E_ADMIN_PASSWORD')
+
+  await page.goto('/admin/login')
+  await page.getByLabel('Tên đăng nhập').fill(username)
+  await page.getByLabel('Mật khẩu').fill(password)
+  await page.getByRole('button', { name: 'Đăng nhập' }).click()
+  await expect(page).toHaveURL(/\/admin$/)
+
+  const cookies = await context.cookies()
+  const adminCookie = cookies.find((cookie) => cookie.name === 'kusuriso_admin')
+  expect(adminCookie).toBeDefined()
+
+  const baseUrl = new URL(page.url()).origin
+  const missingCsrfResponse = await page.request.post('/admin/new', {
+    headers: { Origin: baseUrl },
+    form: { name: 'Should fail CSRF' },
+  })
+  expect(missingCsrfResponse.status()).toBe(403)
+
+  await page.getByRole('button', { name: 'Đăng xuất' }).click()
+  await expect(page).toHaveURL(/\/$/)
+
+  await context.addCookies([adminCookie!])
+  await page.goto('/admin')
+  await expect(page).toHaveURL(/\/admin\/login$/)
 })

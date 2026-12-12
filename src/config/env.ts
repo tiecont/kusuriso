@@ -1,11 +1,12 @@
 import type { PoolConfig } from 'pg'
 import { z } from 'zod'
+import { isValidPasswordHash } from '../helpers/password.js'
 
 export type Config = {
   nodeEnv: 'development' | 'test' | 'production'
   port: number
   database: PoolConfig
-  admin: { user: string; password: string }
+  admin: { user: string; password?: string; passwordHash?: string }
   jwt: { secret: string; cookieSecure: boolean }
   minio: {
     endpoint: string
@@ -68,7 +69,8 @@ const envSchema = z
     PGPASSWORD: z.string().optional(),
     PGDATABASE: z.string().optional(),
     ADMIN_USER: requiredEnvString('ADMIN_USER'),
-    ADMIN_PASSWORD: requiredEnvString('ADMIN_PASSWORD'),
+    ADMIN_PASSWORD: z.string().trim().optional(),
+    ADMIN_PASSWORD_HASH: z.string().trim().optional(),
     JWT_SECRET: requiredEnvString('JWT_SECRET'),
     MINIO_ENDPOINT: httpUrlSchema('MINIO_ENDPOINT'),
     MINIO_PUBLIC_URL: httpUrlSchema('MINIO_PUBLIC_URL'),
@@ -146,12 +148,40 @@ const envSchema = z
       }
     }
 
-    if (data.ADMIN_PASSWORD === 'admin123' || (data.NODE_ENV === 'production' && data.ADMIN_PASSWORD.length < 12)) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['ADMIN_PASSWORD'],
-        message: 'ADMIN_PASSWORD is weak',
-      })
+    const adminPassword = data.ADMIN_PASSWORD || undefined
+    const adminPasswordHash = data.ADMIN_PASSWORD_HASH || undefined
+
+    if (adminPasswordHash) {
+      if (PLACEHOLDER_PATTERN.test(adminPasswordHash) || !isValidPasswordHash(adminPasswordHash)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['ADMIN_PASSWORD_HASH'],
+          message: 'ADMIN_PASSWORD_HASH must be a valid scrypt$<saltHex>$<hashHex> hash',
+        })
+      }
+    } else {
+      const passwordResult = requiredEnvString('ADMIN_PASSWORD').safeParse(adminPassword)
+      if (!passwordResult.success) {
+        for (const issue of passwordResult.error.issues) {
+          ctx.addIssue({ code: 'custom', path: ['ADMIN_PASSWORD'], message: issue.message })
+        }
+      }
+    }
+
+    if (adminPassword) {
+      if (PLACEHOLDER_PATTERN.test(adminPassword)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['ADMIN_PASSWORD'],
+          message: 'ADMIN_PASSWORD is required and must not be a placeholder',
+        })
+      } else if (adminPassword === 'admin123' || (data.NODE_ENV === 'production' && adminPassword.length < 12)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['ADMIN_PASSWORD'],
+          message: 'ADMIN_PASSWORD is weak',
+        })
+      }
     }
 
     if (data.JWT_SECRET.length < 32 || /^(local-only|development-jwt)/.test(data.JWT_SECRET)) {
@@ -195,7 +225,11 @@ export function parseConfig(env: NodeJS.ProcessEnv): Config {
     nodeEnv: data.NODE_ENV,
     port: data.PORT,
     database,
-    admin: { user: data.ADMIN_USER, password: data.ADMIN_PASSWORD },
+    admin: {
+      user: data.ADMIN_USER,
+      ...(data.ADMIN_PASSWORD ? { password: data.ADMIN_PASSWORD } : {}),
+      ...(data.ADMIN_PASSWORD_HASH ? { passwordHash: data.ADMIN_PASSWORD_HASH } : {}),
+    },
     jwt: { secret: data.JWT_SECRET, cookieSecure: data.COOKIE_SECURE },
     minio: {
       endpoint: data.MINIO_ENDPOINT,

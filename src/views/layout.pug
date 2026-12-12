@@ -26,6 +26,7 @@ html(lang="vi")
 						a.nav-link(href="/admin/login") Quản trị
 					if isAdmin
 						form.logout-form(method="post", action="/admin/logout")
+							input(type="hidden", name="_csrf", value=csrfToken)
 							button.nav-link.logout-button(type="submit") Đăng xuất
 			block content
 			footer.site-footer

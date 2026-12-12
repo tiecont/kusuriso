@@ -7,6 +7,7 @@ block content
 			h1 Đăng nhập
 			p.auth-note Chỉ quản trị viên mới có thể thêm, sửa hoặc xóa thông tin.
 			form.auth-form(method="post", action="/admin/login")
+				input(type="hidden", name="_csrf", value=csrfToken)
 				div.form-field
 					label(for="username") Tên đăng nhập
 					input#username(type="text", name="username", autocomplete="username", required, autofocus)
