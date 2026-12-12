@@ -19,7 +19,8 @@ process.env.MINIO_ACCESS_KEY = 'test-storage-user'
 process.env.MINIO_SECRET_KEY = 'test-storage-password'
 
 const { app } = await import('../../src/app.js')
-const { migrateDatabase, pool, seedDatabase } = await import('../../src/database/database.js')
+const { migrateDatabase, pool } = await import('../../src/database/database.js')
+const { seedDatabase } = await import('../../src/database/seed.js')
 const imageStorage = await import('../../src/services/image-storage.service.js')
 const origin = 'http://localhost'
 
@@ -113,6 +114,55 @@ describe('search safety', () => {
     expect(result.status).toBe(200)
     expect(result.body.map((medicine: { slug: string }) => medicine.slug)).not.toContain('ibuprofen')
     expect(result.body.map((medicine: { slug: string }) => medicine.slug)).not.toContain('amoxicillin')
+
+    const unaccented = await request(app).get('/api/medicines').query({ q: 'kho tho' })
+    expect(unaccented.status).toBe(200)
+    expect(unaccented.body.map((medicine: { slug: string }) => medicine.slug)).not.toContain('ibuprofen')
+    expect(unaccented.body.map((medicine: { slug: string }) => medicine.slug)).not.toContain('amoxicillin')
+  })
+  it('supports Vietnamese diacritic-insensitive search across name, generic_name, and brands', async () => {
+    const { checkDatabaseSchema } = await import('../../src/database/database.js')
+    await expect(checkDatabaseSchema()).resolves.toBeUndefined()
+
+    const migrationRows = await pool.query<{ version: number }>(
+      'SELECT version FROM schema_migrations ORDER BY version ASC',
+    )
+    expect(migrationRows.rows.map((row) => row.version)).toEqual([1, 2, 3, 4])
+
+    const slug = `thuoc-giam-dau-mau-${Date.now()}`
+    const inserted = await pool.query<{ id: string }>(
+      `INSERT INTO medicines (
+        id, slug, name, generic_name, brands, category, summary, description,
+        uses, directions, side_effects, warnings, image_url, featured
+      ) VALUES (
+        gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NULL, false
+      ) RETURNING id`,
+      [
+        slug,
+        'Thuốc Giảm Đau Mẫu',
+        'Hoạt chất Đường Huyết',
+        ['Nhãn Hiệu Việt'],
+        'Giảm đau',
+        'Tóm tắt',
+        'Mô tả',
+        'Công dụng',
+        'Cách dùng',
+        'Tác dụng phụ',
+        'Cảnh báo',
+      ],
+    )
+    const createdId = inserted.rows[0]?.id
+    expect(createdId).toBeDefined()
+
+    try {
+      for (const query of ['giam dau', 'thuoc giam dau', 'duong huyet', 'nhan hieu viet']) {
+        const response = await request(app).get('/api/medicines').query({ q: query })
+        expect(response.status).toBe(200)
+        expect(response.body.some((medicine: { slug: string }) => medicine.slug === slug)).toBe(true)
+      }
+    } finally {
+      if (createdId) await pool.query('DELETE FROM medicines WHERE id = $1', [createdId])
+    }
   })
   it('supports v1 pagination without exposing internal fields', async () => {
     const result = await request(app).get('/api/v1/medicines').query({ limit: 1, offset: 0 })
@@ -294,7 +344,11 @@ describe('admin and HTTP boundaries', () => {
           .set('Origin', origin)
           .set('Cookie', loginCookies)
           .type('form')
-          .send({ _csrf: `${loginCsrf.slice(0, -1)}0`, username: 'test-admin', password: 'test-admin-password-123' })
+          .send({
+            _csrf: `${loginCsrf.slice(0, -1)}${loginCsrf.endsWith('0') ? '1' : '0'}`,
+            username: 'test-admin',
+            password: 'test-admin-password-123',
+          })
       ).status,
     ).toBe(403)
 
