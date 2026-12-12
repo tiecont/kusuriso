@@ -55,7 +55,7 @@ describe('csrf middleware', () => {
     expect(isValidCsrfToken(token)).toBe(true)
     expect(isValidCsrfToken(undefined)).toBe(false)
     expect(isValidCsrfToken('invalid')).toBe(false)
-    expect(isValidCsrfToken(`${token.slice(0, -1)}0`)).toBe(false)
+    expect(isValidCsrfToken(`${token.slice(0, -1)}${token.endsWith('0') ? '1' : '0'}`)).toBe(false)
   })
 
   it('issues CSRF cookie and exposes res.locals.csrfToken on admin GET forms and authenticated pages', () => {
