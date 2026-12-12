@@ -3,8 +3,13 @@ import { stringValue } from '../helpers/string.js'
 import { emptyMedicine, medicineInput } from '../mappers/medicine.mapper.js'
 import type { MedicineInput } from '../models/medicine.model.js'
 import {
-  createMedicine, deleteMedicine, getCategories, getMedicineById,
-  listMedicines, MedicineValidationError, updateMedicine,
+  createMedicine,
+  deleteMedicine,
+  getCategories,
+  getMedicineById,
+  listMedicines,
+  MedicineValidationError,
+  updateMedicine,
 } from '../services/medicine.service.js'
 import { isMedicineId } from '../validators/medicine.validator.js'
 
@@ -73,7 +78,13 @@ export async function remove(req: Request, res: Response) {
   res.redirect('/admin?status=deleted')
 }
 
-async function renderFormError(res: Response, medicine: MedicineInput, isEditing: boolean, error: string, id?: string): Promise<void> {
+async function renderFormError(
+  res: Response,
+  medicine: MedicineInput,
+  isEditing: boolean,
+  error: string,
+  id?: string,
+): Promise<void> {
   res.status(400).render('admin/form', {
     title: isEditing ? 'Sửa thông tin thuốc | Kusuriso' : 'Thêm thuốc | Kusuriso',
     medicine: { ...medicine, id },

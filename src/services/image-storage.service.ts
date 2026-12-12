@@ -24,6 +24,32 @@ const client = new S3Client({
   },
 })
 
+const readinessClient = new S3Client({
+  endpoint,
+  region: config.minio.region,
+  forcePathStyle: true,
+  maxAttempts: 1,
+  credentials: {
+    accessKeyId: config.minio.accessKey,
+    secretAccessKey: config.minio.secretKey,
+  },
+})
+
+export async function isStorageReady(timeoutMs = 2000): Promise<boolean> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
+  try {
+    await readinessClient.send(new HeadBucketCommand({ Bucket: bucket }), {
+      abortSignal: controller.signal,
+    })
+    return true
+  } catch {
+    return false
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 export async function initializeImageStorage(): Promise<void> {
   let bucketReady = false
 
@@ -46,18 +72,22 @@ export async function initializeImageStorage(): Promise<void> {
 
   if (!bucketReady) throw new Error('Could not initialize MinIO bucket')
 
-  await client.send(new PutBucketPolicyCommand({
-    Bucket: bucket,
-    Policy: JSON.stringify({
-      Version: '2012-10-17',
-      Statement: [{
-        Effect: 'Allow',
-        Principal: '*',
-        Action: ['s3:GetObject'],
-        Resource: [`arn:aws:s3:::${bucket}/*`],
-      }],
+  await client.send(
+    new PutBucketPolicyCommand({
+      Bucket: bucket,
+      Policy: JSON.stringify({
+        Version: '2012-10-17',
+        Statement: [
+          {
+            Effect: 'Allow',
+            Principal: '*',
+            Action: ['s3:GetObject'],
+            Resource: [`arn:aws:s3:::${bucket}/*`],
+          },
+        ],
+      }),
     }),
-  }))
+  )
 }
 
 export async function checkImageStorage(): Promise<void> {
@@ -75,13 +105,15 @@ export async function checkImageStorage(): Promise<void> {
 export async function saveMedicineImage(buffer: Buffer): Promise<string> {
   const body = await normalizeImage(buffer)
   const key = `${randomUUID()}.jpg`
-  await client.send(new PutObjectCommand({
-    Bucket: bucket,
-    Key: key,
-    Body: body,
-    ContentLength: body.length,
-    ContentType: 'image/jpeg',
-  }))
+  await client.send(
+    new PutObjectCommand({
+      Bucket: bucket,
+      Key: key,
+      Body: body,
+      ContentLength: body.length,
+      ContentType: 'image/jpeg',
+    }),
+  )
   return `${publicEndpoint}/${bucket}/${key}`
 }
 

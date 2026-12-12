@@ -15,6 +15,9 @@ export async function normalizeImage(buffer: Buffer): Promise<Buffer> {
   if (metadata.width > 5000 || metadata.height > 5000 || metadata.width * metadata.height > 20_000_000) {
     throw new Error('Ảnh tải lên có kích thước quá lớn.')
   }
-  try { return await image.rotate().jpeg({ quality: 82 }).toBuffer() }
-  catch { throw new Error('Vui lòng chọn ảnh JPG, PNG hoặc WebP hợp lệ.') }
+  try {
+    return await image.rotate().jpeg({ quality: 82 }).toBuffer()
+  } catch {
+    throw new Error('Vui lòng chọn ảnh JPG, PNG hoặc WebP hợp lệ.')
+  }
 }

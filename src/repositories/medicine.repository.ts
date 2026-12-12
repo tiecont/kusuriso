@@ -71,12 +71,25 @@ export async function createMedicine(input: MedicineInput): Promise<Medicine> {
     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
     RETURNING *`,
     [
-      randomUUID(), slug, input.name, input.generic_name, input.brands, input.category,
-      input.summary, input.description, input.uses, input.directions, input.side_effects,
-      input.warnings, input.image_url, input.featured,
+      randomUUID(),
+      slug,
+      input.name,
+      input.generic_name,
+      input.brands,
+      input.category,
+      input.summary,
+      input.description,
+      input.uses,
+      input.directions,
+      input.side_effects,
+      input.warnings,
+      input.image_url,
+      input.featured,
     ],
   )
-  return rows[0]
+  const created = rows[0]
+  if (!created) throw new Error('Failed to create medicine')
+  return created
 }
 
 export async function updateMedicine(id: string, input: MedicineInput): Promise<Medicine | undefined> {
@@ -87,9 +100,19 @@ export async function updateMedicine(id: string, input: MedicineInput): Promise<
       warnings = $11, image_url = $12, featured = $13, updated_at = now()
     WHERE id = $1 RETURNING *`,
     [
-      id, input.name, input.generic_name, input.brands, input.category, input.summary,
-      input.description, input.uses, input.directions, input.side_effects,
-      input.warnings, input.image_url, input.featured,
+      id,
+      input.name,
+      input.generic_name,
+      input.brands,
+      input.category,
+      input.summary,
+      input.description,
+      input.uses,
+      input.directions,
+      input.side_effects,
+      input.warnings,
+      input.image_url,
+      input.featured,
     ],
   )
   return rows[0]
@@ -99,4 +122,3 @@ export async function deleteMedicine(id: string): Promise<Medicine | undefined> 
   const { rows } = await pool.query<Medicine>('DELETE FROM medicines WHERE id = $1 RETURNING *', [id])
   return rows[0]
 }
-

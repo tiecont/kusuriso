@@ -5,7 +5,10 @@ import { validateMedicine } from '../validators/medicine.validator.js'
 import { removeMedicineImage, saveMedicineImage } from './image-storage.service.js'
 
 export class MedicineValidationError extends Error {
-  constructor(message: string, readonly input: MedicineInput) {
+  constructor(
+    message: string,
+    readonly input: MedicineInput,
+  ) {
     super(message)
     this.name = 'MedicineValidationError'
   }

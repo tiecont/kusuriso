@@ -3,20 +3,38 @@ import type { Medicine, MedicineInput, PublicMedicine } from '../models/medicine
 
 export function toPublicMedicine(medicine: Medicine): PublicMedicine {
   return {
-    slug: medicine.slug, name: medicine.name, genericName: medicine.generic_name, brands: medicine.brands,
-    category: medicine.category, summary: medicine.summary, description: medicine.description,
-    uses: medicine.uses, directions: medicine.directions, sideEffects: medicine.side_effects,
-    warnings: medicine.warnings, imageUrl: medicine.image_url, featured: medicine.featured,
+    slug: medicine.slug,
+    name: medicine.name,
+    genericName: medicine.generic_name,
+    brands: medicine.brands,
+    category: medicine.category,
+    summary: medicine.summary,
+    description: medicine.description,
+    uses: medicine.uses,
+    directions: medicine.directions,
+    sideEffects: medicine.side_effects,
+    warnings: medicine.warnings,
+    imageUrl: medicine.image_url,
+    featured: medicine.featured,
     isDemo: medicine.is_demo,
   }
 }
 
 export function toLegacyMedicine(medicine: Medicine): Record<string, unknown> {
   return {
-    slug: medicine.slug, name: medicine.name, generic_name: medicine.generic_name, brands: medicine.brands,
-    category: medicine.category, summary: medicine.summary, description: medicine.description,
-    uses: medicine.uses, directions: medicine.directions, side_effects: medicine.side_effects,
-    warnings: medicine.warnings, image_url: medicine.image_url, featured: medicine.featured,
+    slug: medicine.slug,
+    name: medicine.name,
+    generic_name: medicine.generic_name,
+    brands: medicine.brands,
+    category: medicine.category,
+    summary: medicine.summary,
+    description: medicine.description,
+    uses: medicine.uses,
+    directions: medicine.directions,
+    side_effects: medicine.side_effects,
+    warnings: medicine.warnings,
+    image_url: medicine.image_url,
+    featured: medicine.featured,
     is_demo: medicine.is_demo,
   }
 }
@@ -47,7 +65,17 @@ export function medicineInput(body: Record<string, unknown>, imageUrl: string | 
 
 export function emptyMedicine(): Partial<Medicine> & { brands: string[] } {
   return {
-    name: '', generic_name: '', brands: [], category: '', summary: '', description: '',
-    uses: '', directions: '', side_effects: '', warnings: '', image_url: null, featured: false,
+    name: '',
+    generic_name: '',
+    brands: [],
+    category: '',
+    summary: '',
+    description: '',
+    uses: '',
+    directions: '',
+    side_effects: '',
+    warnings: '',
+    image_url: null,
+    featured: false,
   }
 }

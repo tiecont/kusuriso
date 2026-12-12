@@ -5,7 +5,13 @@ export default defineConfig({
   use: { baseURL: 'http://127.0.0.1:3000', trace: 'retain-on-failure' },
   projects: [
     { name: 'desktop', use: { ...devices['Desktop Chrome'] } },
-    { name: 'mobile-375', use: { ...devices['iPhone 13'], viewport: { width: 375, height: 812 }, defaultBrowserType: 'chromium' } },
-    { name: 'mobile-320', use: { ...devices['iPhone 13'], viewport: { width: 320, height: 700 }, defaultBrowserType: 'chromium' } },
+    {
+      name: 'mobile-375',
+      use: { ...devices['iPhone 13'], viewport: { width: 375, height: 812 }, defaultBrowserType: 'chromium' },
+    },
+    {
+      name: 'mobile-320',
+      use: { ...devices['iPhone 13'], viewport: { width: 320, height: 700 }, defaultBrowserType: 'chromium' },
+    },
   ],
 })
