@@ -11,9 +11,9 @@ export async function searchMedicines(query = '', category = '', limit = 30, off
     const escapedQuery = query.trim().replace(/[\\%_]/g, '\\$&')
     values.push(`%${escapedQuery}%`)
     conditions.push(`(
-      name ILIKE $${values.length} ESCAPE '\\'
-      OR generic_name ILIKE $${values.length} ESCAPE '\\'
-      OR array_to_string(brands, ' ') ILIKE $${values.length} ESCAPE '\\'
+      kusuriso_unaccent(name) ILIKE kusuriso_unaccent($${values.length}) ESCAPE '\\'
+      OR kusuriso_unaccent(generic_name) ILIKE kusuriso_unaccent($${values.length}) ESCAPE '\\'
+      OR kusuriso_array_unaccent(brands) ILIKE kusuriso_unaccent($${values.length}) ESCAPE '\\'
     )`)
   }
 

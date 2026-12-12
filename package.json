@@ -7,7 +7,7 @@
   "private": true,
   "scripts": {
     "clean": "rm -rf dist",
-    "build": "npm run clean && tsc && cp -R src/views src/public dist/",
+    "build": "npm run clean && tsc && cp -R src/views src/public dist/ && cp -R database/migrations database/seeds dist/database/",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
