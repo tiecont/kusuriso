@@ -13,6 +13,8 @@ jobs:
         with:
           node-version: '22'
           cache: npm
+      - name: Verify repository hygiene
+        run: bash scripts/verify-repo-hygiene.sh
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
