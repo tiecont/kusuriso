@@ -1,4 +1,5 @@
 import type { PoolConfig } from 'pg'
+import { z } from 'zod'
 
 export type Config = {
   nodeEnv: 'development' | 'test' | 'production'
@@ -6,63 +7,203 @@ export type Config = {
   database: PoolConfig
   admin: { user: string; password: string }
   jwt: { secret: string; cookieSecure: boolean }
-  minio: { endpoint: string; publicUrl: string; bucket: string; region: string; accessKey: string; secretKey: string }
+  minio: {
+    endpoint: string
+    publicUrl: string
+    bucket: string
+    region: string
+    accessKey: string
+    secretKey: string
+  }
 }
 
+const PLACEHOLDER_PATTERN = /^(change-this|replace-with|your-|<)/i
+
+function requiredEnvString(name: string) {
+  return z
+    .string({ error: `${name} is required and must not be a placeholder` })
+    .trim()
+    .min(1, `${name} is required and must not be a placeholder`)
+    .refine((value) => !PLACEHOLDER_PATTERN.test(value), `${name} is required and must not be a placeholder`)
+}
+
+function portSchema(name: string, defaultPort: number) {
+  return z
+    .string()
+    .optional()
+    .transform((value) => (value === undefined ? defaultPort : Number(value.trim() || NaN)))
+    .refine((port) => Number.isInteger(port) && port >= 1 && port <= 65535, `${name} must be a valid TCP port`)
+}
+
+function httpUrlSchema(name: string) {
+  return requiredEnvString(name).refine((value) => {
+    try {
+      const url = new URL(value)
+      return url.protocol === 'http:' || url.protocol === 'https:'
+    } catch {
+      return false
+    }
+  }, `${name} must be an HTTP URL`)
+}
+
+const envSchema = z
+  .object({
+    NODE_ENV: z
+      .enum(['development', 'test', 'production'], {
+        error: 'NODE_ENV must be development, test, or production',
+      })
+      .default('development'),
+    PORT: portSchema('PORT', 3000),
+    COOKIE_SECURE: z
+      .string()
+      .optional()
+      .refine((value) => value === undefined || value === '' || value === 'true' || value === 'false', {
+        message: 'COOKIE_SECURE must be true or false',
+      })
+      .transform((value) => value === 'true'),
+    DATABASE_URL: z.string().trim().optional(),
+    PGHOST: z.string().trim().optional(),
+    PGPORT: portSchema('PGPORT', 5432),
+    PGUSER: z.string().optional(),
+    PGPASSWORD: z.string().optional(),
+    PGDATABASE: z.string().optional(),
+    ADMIN_USER: requiredEnvString('ADMIN_USER'),
+    ADMIN_PASSWORD: requiredEnvString('ADMIN_PASSWORD'),
+    JWT_SECRET: requiredEnvString('JWT_SECRET'),
+    MINIO_ENDPOINT: httpUrlSchema('MINIO_ENDPOINT'),
+    MINIO_PUBLIC_URL: httpUrlSchema('MINIO_PUBLIC_URL'),
+    MINIO_BUCKET: requiredEnvString('MINIO_BUCKET'),
+    MINIO_REGION: z
+      .string()
+      .trim()
+      .optional()
+      .transform((value) => (value && value.length > 0 ? value : 'us-east-1')),
+    MINIO_ACCESS_KEY: requiredEnvString('MINIO_ACCESS_KEY'),
+    MINIO_SECRET_KEY: requiredEnvString('MINIO_SECRET_KEY'),
+  })
+  .superRefine((data, ctx) => {
+    if (data.NODE_ENV === 'production' && !data.COOKIE_SECURE) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['COOKIE_SECURE'],
+        message: 'COOKIE_SECURE must be true in production',
+      })
+    }
+
+    if (data.DATABASE_URL) {
+      let url: URL | undefined
+      try {
+        url = new URL(data.DATABASE_URL)
+      } catch {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['DATABASE_URL'],
+          message: 'DATABASE_URL must be a valid PostgreSQL URL',
+        })
+      }
+
+      if (url) {
+        if (
+          !['postgres:', 'postgresql:'].includes(url.protocol) ||
+          !url.hostname ||
+          !url.username ||
+          !url.password ||
+          !url.pathname.slice(1)
+        ) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['DATABASE_URL'],
+            message: 'DATABASE_URL must include host, user, password, and database',
+          })
+        } else if (data.NODE_ENV === 'production' && decodeURIComponent(url.password) === 'medicine-local-password') {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['DATABASE_URL'],
+            message: 'DATABASE_URL uses a development password',
+          })
+        }
+      }
+    } else {
+      for (const [key, rawValue] of [
+        ['PGUSER', data.PGUSER],
+        ['PGPASSWORD', data.PGPASSWORD],
+        ['PGDATABASE', data.PGDATABASE],
+      ] as const) {
+        const result = requiredEnvString(key).safeParse(rawValue)
+        if (!result.success) {
+          for (const issue of result.error.issues) {
+            ctx.addIssue({ code: 'custom', path: [key], message: issue.message })
+          }
+        }
+      }
+
+      if (data.NODE_ENV === 'production' && data.PGPASSWORD?.trim() === 'medicine-local-password') {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['PGPASSWORD'],
+          message: 'PGPASSWORD uses a development password',
+        })
+      }
+    }
+
+    if (data.ADMIN_PASSWORD === 'admin123' || (data.NODE_ENV === 'production' && data.ADMIN_PASSWORD.length < 12)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['ADMIN_PASSWORD'],
+        message: 'ADMIN_PASSWORD is weak',
+      })
+    }
+
+    if (data.JWT_SECRET.length < 32 || /^(local-only|development-jwt)/.test(data.JWT_SECRET)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['JWT_SECRET'],
+        message: 'JWT_SECRET must be at least 32 random characters',
+      })
+    }
+
+    if (
+      data.NODE_ENV === 'production' &&
+      (data.MINIO_ACCESS_KEY === 'minioadmin' || data.MINIO_SECRET_KEY === 'minio-local-password')
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['MINIO_SECRET_KEY'],
+        message: 'MINIO_ACCESS_KEY or MINIO_SECRET_KEY uses development credentials',
+      })
+    }
+  })
+
 export function parseConfig(env: NodeJS.ProcessEnv): Config {
-  const required = (name: string): string => {
-    const value = env[name]?.trim()
-    if (!value || /^(change-this|replace-with|your-|<)/i.test(value)) throw new Error(`${name} is required and must not be a placeholder`)
-    return value
-  }
-  const nodeEnv = env.NODE_ENV ?? 'development'
-  if (!['development', 'test', 'production'].includes(nodeEnv)) throw new Error('NODE_ENV must be development, test, or production')
-  const port = Number(env.PORT ?? 3000)
-  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('PORT must be a valid TCP port')
-  const cookieSecure = env.COOKIE_SECURE === 'true'
-  if (env.COOKIE_SECURE && !['true', 'false'].includes(env.COOKIE_SECURE)) throw new Error('COOKIE_SECURE must be true or false')
-  if (nodeEnv === 'production' && !cookieSecure) throw new Error('COOKIE_SECURE must be true in production')
-
-  let database: PoolConfig
-  if (env.DATABASE_URL) {
-    let url: URL
-    try { url = new URL(env.DATABASE_URL) } catch { throw new Error('DATABASE_URL must be a valid PostgreSQL URL') }
-    if (!['postgres:', 'postgresql:'].includes(url.protocol) || !url.hostname || !url.username || !url.password || !url.pathname.slice(1)) {
-      throw new Error('DATABASE_URL must include host, user, password, and database')
-    }
-    if (nodeEnv === 'production' && decodeURIComponent(url.password) === 'medicine-local-password') {
-      throw new Error('DATABASE_URL uses a development password')
-    }
-    database = { connectionString: env.DATABASE_URL }
-  } else {
-    const pgPort = Number(env.PGPORT ?? 5432)
-    if (!Number.isInteger(pgPort) || pgPort < 1 || pgPort > 65535) throw new Error('PGPORT must be a valid TCP port')
-    database = {
-      host: env.PGHOST ?? 'localhost', port: pgPort,
-      user: required('PGUSER'), password: required('PGPASSWORD'), database: required('PGDATABASE'),
-    }
-    if (nodeEnv === 'production' && database.password === 'medicine-local-password') throw new Error('PGPASSWORD uses a development password')
+  const parsed = envSchema.safeParse(env)
+  if (!parsed.success) {
+    throw new Error(parsed.error.issues.map((issue) => issue.message).join('; '))
   }
 
-  const password = required('ADMIN_PASSWORD')
-  if (password === 'admin123' || (nodeEnv === 'production' && password.length < 12)) throw new Error('ADMIN_PASSWORD is weak')
-  const secret = required('JWT_SECRET')
-  if (secret.length < 32 || /^(local-only|development-jwt)/.test(secret)) throw new Error('JWT_SECRET must be at least 32 random characters')
-  const endpoint = required('MINIO_ENDPOINT')
-  const publicUrl = required('MINIO_PUBLIC_URL')
-  if (nodeEnv === 'production' && (env.MINIO_ACCESS_KEY === 'minioadmin' || env.MINIO_SECRET_KEY === 'minio-local-password')) {
-    throw new Error('MINIO_ACCESS_KEY or MINIO_SECRET_KEY uses development credentials')
-  }
-  for (const [name, value] of [['MINIO_ENDPOINT', endpoint], ['MINIO_PUBLIC_URL', publicUrl]]) {
-    try { if (!['http:', 'https:'].includes(new URL(value).protocol)) throw new Error() } catch { throw new Error(`${name} must be an HTTP URL`) }
-  }
+  const data = parsed.data
+  const database: PoolConfig = data.DATABASE_URL
+    ? { connectionString: data.DATABASE_URL }
+    : {
+        host: data.PGHOST || 'localhost',
+        port: data.PGPORT,
+        user: data.PGUSER?.trim() ?? '',
+        password: data.PGPASSWORD?.trim() ?? '',
+        database: data.PGDATABASE?.trim() ?? '',
+      }
+
   return {
-    nodeEnv: nodeEnv as Config['nodeEnv'], port, database,
-    admin: { user: required('ADMIN_USER'), password },
-    jwt: { secret, cookieSecure },
+    nodeEnv: data.NODE_ENV,
+    port: data.PORT,
+    database,
+    admin: { user: data.ADMIN_USER, password: data.ADMIN_PASSWORD },
+    jwt: { secret: data.JWT_SECRET, cookieSecure: data.COOKIE_SECURE },
     minio: {
-      endpoint, publicUrl, bucket: required('MINIO_BUCKET'), region: env.MINIO_REGION ?? 'us-east-1',
-      accessKey: required('MINIO_ACCESS_KEY'), secretKey: required('MINIO_SECRET_KEY'),
+      endpoint: data.MINIO_ENDPOINT,
+      publicUrl: data.MINIO_PUBLIC_URL,
+      bucket: data.MINIO_BUCKET,
+      region: data.MINIO_REGION,
+      accessKey: data.MINIO_ACCESS_KEY,
+      secretKey: data.MINIO_SECRET_KEY,
     },
   }
 }

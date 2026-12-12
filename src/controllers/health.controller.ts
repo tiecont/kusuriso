@@ -1,11 +1,14 @@
 import type { Request, Response } from 'express'
-import { isReady } from '../services/health.service.js'
+import { getReadinessStatus } from '../services/health.service.js'
 
 export function health(_req: Request, res: Response) {
-  res.json({ status: 'ok' })
+  res.status(200).json({ status: 'ok' })
 }
 
 export async function readiness(_req: Request, res: Response) {
-  const ready = await isReady()
-  res.status(ready ? 200 : 503).json({ status: ready ? 'ready' : 'unavailable' })
+  const status = await getReadinessStatus()
+  res.status(status.isReady ? 200 : 503).json({
+    status: status.isReady ? 'ready' : 'unavailable',
+    checks: status.checks,
+  })
 }

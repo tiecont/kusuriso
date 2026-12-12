@@ -10,6 +10,8 @@ export const requireSameOrigin: RequestHandler = (req, res, next) => {
       const expectedProtocol = config.jwt.cookieSecure ? 'https:' : `${req.protocol}:`
       if (parsed.host === req.get('host') && parsed.protocol === expectedProtocol) return next()
     }
-  } catch { /* Invalid origins are rejected below. */ }
+  } catch {
+    /* Invalid origins are rejected below. */
+  }
   res.status(403).send('Nguồn yêu cầu không hợp lệ.')
 }

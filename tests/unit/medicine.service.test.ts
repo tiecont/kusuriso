@@ -2,9 +2,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Medicine, MedicineInput } from '../../src/models/medicine.model.js'
 
 const repository = vi.hoisted(() => ({
-  searchMedicines: vi.fn(), listMedicines: vi.fn(), getCategories: vi.fn(),
-  getMedicineBySlug: vi.fn(), getMedicinesBySlugs: vi.fn(), getMedicineById: vi.fn(),
-  createMedicine: vi.fn(), updateMedicine: vi.fn(), deleteMedicine: vi.fn(),
+  searchMedicines: vi.fn(),
+  listMedicines: vi.fn(),
+  getCategories: vi.fn(),
+  getMedicineBySlug: vi.fn(),
+  getMedicinesBySlugs: vi.fn(),
+  getMedicineById: vi.fn(),
+  createMedicine: vi.fn(),
+  updateMedicine: vi.fn(),
+  deleteMedicine: vi.fn(),
 }))
 const storage = vi.hoisted(() => ({ saveMedicineImage: vi.fn(), removeMedicineImage: vi.fn() }))
 vi.mock('../../src/repositories/medicine.repository.js', () => repository)
@@ -14,14 +20,27 @@ const { createMedicine, updateMedicine, deleteMedicine, getMedicineCatalog, Medi
   await import('../../src/services/medicine.service.js')
 
 const input: MedicineInput = {
-  name: 'Test medicine', generic_name: 'Generic', brands: ['Brand'], category: 'Test',
-  summary: 'Summary', description: 'Description', uses: 'Uses', directions: 'Directions',
-  side_effects: 'Effects', warnings: 'Warnings', image_url: null, featured: false,
+  name: 'Test medicine',
+  generic_name: 'Generic',
+  brands: ['Brand'],
+  category: 'Test',
+  summary: 'Summary',
+  description: 'Description',
+  uses: 'Uses',
+  directions: 'Directions',
+  side_effects: 'Effects',
+  warnings: 'Warnings',
+  image_url: null,
+  featured: false,
 }
 const existing: Medicine = {
-  ...input, id: '11111111-1111-4111-8111-111111111111', slug: 'test-medicine',
-  image_url: 'http://storage.test/medicines/old.jpg', is_demo: false,
-  created_at: new Date(), updated_at: new Date(),
+  ...input,
+  id: '11111111-1111-4111-8111-111111111111',
+  slug: 'test-medicine',
+  image_url: 'http://storage.test/medicines/old.jpg',
+  is_demo: false,
+  created_at: new Date(),
+  updated_at: new Date(),
 }
 const image = Buffer.from('image')
 const newImageUrl = 'http://storage.test/medicines/new.jpg'
@@ -59,7 +78,8 @@ describe('medicine service', () => {
   it('returns invalid image errors with the submitted form data', async () => {
     storage.saveMedicineImage.mockRejectedValue(new Error('Vui lòng chọn ảnh hợp lệ.'))
     await expect(createMedicine(input, image)).rejects.toMatchObject({
-      name: 'MedicineValidationError', input,
+      name: 'MedicineValidationError',
+      input,
     })
     expect(repository.createMedicine).not.toHaveBeenCalled()
   })
@@ -97,7 +117,8 @@ describe('medicine service', () => {
 
   it('preserves the old image URL and submitted fields on update validation errors', async () => {
     await expect(updateMedicine(existing.id, { ...input, name: '' })).rejects.toMatchObject({
-      name: 'MedicineValidationError', input: { ...input, name: '', image_url: existing.image_url },
+      name: 'MedicineValidationError',
+      input: { ...input, name: '', image_url: existing.image_url },
     })
     expect(repository.updateMedicine).not.toHaveBeenCalled()
   })

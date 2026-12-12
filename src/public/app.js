@@ -1,4 +1,4 @@
-(() => {
+;(() => {
   const storageKey = 'kusuriso:preferences:v1'
   const fallbackImage = '/medicine-placeholder.svg'
   const defaults = { favorites: [], recent: [], view: 'grid', filter: 'all', scrollPositions: {} }
@@ -12,15 +12,25 @@
     try {
       const saved = JSON.parse(localStorage.getItem(storageKey) || '{}')
       const value = saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {}
-      const scrollPositions = value.scrollPositions && typeof value.scrollPositions === 'object' && !Array.isArray(value.scrollPositions)
-        ? Object.fromEntries(Object.entries(value.scrollPositions)
-          .filter(([key, position]) => typeof key === 'string' && Number.isFinite(Number(position)) && Number(position) >= 0)
-          .slice(-24))
-        : {}
+      const scrollPositions =
+        value.scrollPositions && typeof value.scrollPositions === 'object' && !Array.isArray(value.scrollPositions)
+          ? Object.fromEntries(
+              Object.entries(value.scrollPositions)
+                .filter(
+                  ([key, position]) =>
+                    typeof key === 'string' && Number.isFinite(Number(position)) && Number(position) >= 0,
+                )
+                .slice(-24),
+            )
+          : {}
 
       return {
-        favorites: [...new Set(Array.isArray(value.favorites) ? value.favorites.filter((item) => typeof item === 'string') : [])].slice(0, 500),
-        recent: [...new Set(Array.isArray(value.recent) ? value.recent.filter((item) => typeof item === 'string') : [])].slice(0, 8),
+        favorites: [
+          ...new Set(Array.isArray(value.favorites) ? value.favorites.filter((item) => typeof item === 'string') : []),
+        ].slice(0, 500),
+        recent: [
+          ...new Set(Array.isArray(value.recent) ? value.recent.filter((item) => typeof item === 'string') : []),
+        ].slice(0, 8),
         view: value.view === 'list' ? 'list' : 'grid',
         filter: value.filter === 'saved' ? 'saved' : 'all',
         scrollPositions,
@@ -32,11 +42,15 @@
 
   const preferences = loadPreferences()
 
-  document.addEventListener('error', (event) => {
-    if (event.target instanceof HTMLImageElement && !event.target.src.endsWith(fallbackImage)) {
-      event.target.src = fallbackImage
-    }
-  }, true)
+  document.addEventListener(
+    'error',
+    (event) => {
+      if (event.target instanceof HTMLImageElement && !event.target.src.endsWith(fallbackImage)) {
+        event.target.src = fallbackImage
+      }
+    },
+    true,
+  )
 
   function savePreferences() {
     try {
@@ -237,7 +251,9 @@
       savedRequest += 1
       grid.removeAttribute('aria-busy')
       grid.replaceChildren(...originalCards)
-      originalCards.forEach((card) => { card.hidden = false })
+      originalCards.forEach((card) => {
+        card.hidden = false
+      })
       setSavedStatus('')
       if (noSaved) noSaved.hidden = true
       if (noResults) noResults.hidden = originalCards.length > 0
@@ -268,14 +284,18 @@
       return
     }
 
-    const medicines = await Promise.all(preferences.recent.map(async (slug) => {
-      try {
-        const response = await fetch(`/api/medicines/${encodeURIComponent(slug)}`, { headers: { Accept: 'application/json' } })
-        return response.ok ? await response.json() : null
-      } catch {
-        return null
-      }
-    }))
+    const medicines = await Promise.all(
+      preferences.recent.map(async (slug) => {
+        try {
+          const response = await fetch(`/api/medicines/${encodeURIComponent(slug)}`, {
+            headers: { Accept: 'application/json' },
+          })
+          return response.ok ? await response.json() : null
+        } catch {
+          return null
+        }
+      }),
+    )
     if (request !== recentRequest) return
 
     list.replaceChildren()
@@ -387,11 +407,13 @@
     let restoredScroll = false
     restoreInitialScroll = () => {
       if (!shouldRestoreScroll || restoredScroll) return
-      requestAnimationFrame(() => requestAnimationFrame(() => {
-        const savedY = Number(preferences.scrollPositions[scrollKey])
-        if (Number.isFinite(savedY) && savedY > 0) window.scrollTo(0, savedY)
-        restoredScroll = true
-      }))
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          const savedY = Number(preferences.scrollPositions[scrollKey])
+          if (Number.isFinite(savedY) && savedY > 0) window.scrollTo(0, savedY)
+          restoredScroll = true
+        }),
+      )
     }
 
     if (preferences.filter !== 'saved' || !preferences.favorites.length) restoreInitialScroll()
@@ -406,10 +428,14 @@
       savePreferences()
     }
 
-    window.addEventListener('scroll', () => {
-      window.clearTimeout(scrollTimer)
-      scrollTimer = window.setTimeout(saveScroll, 180)
-    }, { passive: true })
+    window.addEventListener(
+      'scroll',
+      () => {
+        window.clearTimeout(scrollTimer)
+        scrollTimer = window.setTimeout(saveScroll, 180)
+      },
+      { passive: true },
+    )
     window.addEventListener('pagehide', () => {
       window.clearTimeout(scrollTimer)
       saveScroll()

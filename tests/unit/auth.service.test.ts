@@ -21,7 +21,9 @@ describe('admin authentication', () => {
   })
 
   it.each([
-    ['wrong', 'test-admin-password'], ['test-admin', 'wrong'], ['', ''],
+    ['wrong', 'test-admin-password'],
+    ['test-admin', 'wrong'],
+    ['', ''],
   ])('rejects invalid credentials for %s', (username, password) => {
     expect(authenticateAdmin(username, password)).toBeUndefined()
   })
@@ -31,10 +33,16 @@ describe('admin authentication', () => {
   })
 
   it.each([
-    { role: 'reader' }, { sub: 'another-admin' }, { iss: 'another-app' },
-    { aud: 'another-audience' }, { exp: 1 },
+    { role: 'reader' },
+    { sub: 'another-admin' },
+    { iss: 'another-app' },
+    { aud: 'another-audience' },
+    { exp: 1 },
   ])('rejects a signed token with incorrect claims %o', (override) => {
-    const token = jwt.sign({ role: 'admin', sub: 'test-admin', iss: 'kusuriso', aud: 'kusuriso-admin', ...override }, secret)
+    const token = jwt.sign(
+      { role: 'admin', sub: 'test-admin', iss: 'kusuriso', aud: 'kusuriso-admin', ...override },
+      secret,
+    )
     expect(verifyAdminToken(token)).toBe(false)
   })
 })

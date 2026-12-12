@@ -5,8 +5,11 @@ export function cookieValue(req: Request, name: string): string | undefined {
   for (const cookie of cookies) {
     const [key, ...parts] = cookie.trim().split('=')
     if (key === name) {
-      try { return decodeURIComponent(parts.join('=')) }
-      catch { return undefined }
+      try {
+        return decodeURIComponent(parts.join('='))
+      } catch {
+        return undefined
+      }
     }
   }
   return undefined

@@ -23,7 +23,7 @@ services:
       MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:?Set MINIO_ROOT_USER in .env}
       MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in .env}
     ports:
-      - "0.0.0.0:3000:3000"
+      - '0.0.0.0:3000:3000'
     depends_on:
       postgres:
         condition: service_healthy
@@ -39,11 +39,11 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env}
     ports:
-      - "0.0.0.0:${POSTGRES_PORT:-5434}:5432"
+      - '0.0.0.0:${POSTGRES_PORT:-5434}:5432'
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      test: ['CMD-SHELL', 'pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB']
       interval: 5s
       timeout: 3s
       retries: 15
@@ -59,8 +59,8 @@ services:
       MINIO_API_PORT_NUMBER: 9000
       MINIO_CONSOLE_PORT_NUMBER: 9001
     ports:
-      - "0.0.0.0:${MINIO_PORT:-9000}:9000"
-      - "0.0.0.0:${MINIO_CONSOLE_PORT:-9001}:9001"
+      - '0.0.0.0:${MINIO_PORT:-9000}:9000'
+      - '0.0.0.0:${MINIO_CONSOLE_PORT:-9001}:9001'
     volumes:
       - minio_data:/bitnami/minio/data
 
