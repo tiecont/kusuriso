@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { hashPassword } from '../../src/helpers/password.js'
+
+const validHash = hashPassword('a-strong-admin-password')
 
 const valid: NodeJS.ProcessEnv = {
   NODE_ENV: 'production',
@@ -70,6 +73,18 @@ describe('environment configuration', () => {
     })
   })
 
+  it('accepts ADMIN_PASSWORD_HASH in production without plaintext ADMIN_PASSWORD', () => {
+    const result = parseConfig({
+      ...valid,
+      ADMIN_PASSWORD: undefined,
+      ADMIN_PASSWORD_HASH: validHash,
+    })
+    expect(result.admin).toEqual({
+      user: 'owner',
+      passwordHash: validHash,
+    })
+  })
+
   it.each([
     [{ JWT_SECRET: 'short' }, 'JWT_SECRET'],
     [{ JWT_SECRET: 'local-only-secret-with-more-than-32-chars' }, 'JWT_SECRET'],
@@ -77,6 +92,10 @@ describe('environment configuration', () => {
     [{ ADMIN_PASSWORD: 'change-this-admin-password' }, 'ADMIN_PASSWORD'],
     [{ ADMIN_PASSWORD: 'short-pass' }, 'ADMIN_PASSWORD'],
     [{ ADMIN_PASSWORD: 'admin123', NODE_ENV: 'development', COOKIE_SECURE: 'false' }, 'ADMIN_PASSWORD'],
+    [{ ADMIN_PASSWORD: undefined, ADMIN_PASSWORD_HASH: 'not-a-valid-hash' }, 'ADMIN_PASSWORD_HASH'],
+    [{ ADMIN_PASSWORD: undefined, ADMIN_PASSWORD_HASH: 'scrypt$abcd$ef01' }, 'ADMIN_PASSWORD_HASH'],
+    [{ ADMIN_PASSWORD: undefined, ADMIN_PASSWORD_HASH: 'change-this-hash' }, 'ADMIN_PASSWORD_HASH'],
+    [{ ADMIN_PASSWORD: 'admin123', ADMIN_PASSWORD_HASH: validHash }, 'ADMIN_PASSWORD'],
     [{ ADMIN_USER: 'your-admin-user' }, 'ADMIN_USER'],
     [{ PGPASSWORD: undefined }, 'PGPASSWORD'],
     [{ PGPASSWORD: 'medicine-local-password' }, 'PGPASSWORD'],

@@ -43,6 +43,7 @@ block content
 											a.text-action(href="/thuoc/" + medicine.slug) Xem
 											a.text-action(href="/admin/" + medicine.id + "/edit") Sửa
 											form.inline-form(method="post", action="/admin/" + medicine.id + "/delete", data-delete-name=medicine.name)
+												input(type="hidden", name="_csrf", value=csrfToken)
 												button.text-action.delete-action(type="submit") Xóa
 			else
 				p.admin-empty Chưa có mục thuốc nào trong thư viện.
