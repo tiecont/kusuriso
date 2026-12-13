@@ -38,6 +38,10 @@ export async function getMedicineBySlug(slug: string): Promise<Medicine | undefi
   return medicines.getMedicineBySlug(slug)
 }
 
+export async function findRelatedByCategory(category: string, excludeSlug: string, limit = 3): Promise<Medicine[]> {
+  return medicines.findRelatedByCategory(category, excludeSlug, limit)
+}
+
 export async function getMedicinesBySlugs(slugs: string[]): Promise<Medicine[]> {
   return medicines.getMedicinesBySlugs(slugs)
 }

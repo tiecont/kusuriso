@@ -47,6 +47,7 @@ vi.mock('../../src/repositories/medicine.repository.js', () => ({
   listMedicines: vi.fn(async () => [sampleMedicine]),
   getMedicineById: vi.fn(async (id: string) => (id === sampleId ? sampleMedicine : undefined)),
   getMedicineBySlug: vi.fn(async () => sampleMedicine),
+  findRelatedByCategory: vi.fn(async () => []),
   getMedicinesBySlugs: vi.fn(async () => [sampleMedicine]),
   createMedicine: vi.fn(async () => sampleMedicine),
   updateMedicine: vi.fn(async () => sampleMedicine),
@@ -120,7 +121,18 @@ describe('admin SSR CSRF and hashed password security flow', () => {
     const adminCookies = cookiePair(login.headers['set-cookie'])
     const allCookies = [...csrfCookies, ...adminCookies]
 
-    // 5. Admin list, new, edit, and public home (for logout form) all include matching _csrf inputs
+    // 5. Admin list, CSV export, new, edit, and public home (for logout form)
+    const unauthCsv = await request(app).get('/admin/export.csv')
+    expect(unauthCsv.status).toBe(302)
+    expect(unauthCsv.headers.location).toBe('/admin/login')
+
+    const authCsv = await request(app).get('/admin/export.csv').set('Cookie', allCookies)
+    expect(authCsv.status).toBe(200)
+    expect(authCsv.headers['content-type']).toContain('text/csv')
+    expect(authCsv.headers['content-disposition']).toContain('kusuriso-medicines.csv')
+    expect(authCsv.text.startsWith('\uFEFF')).toBe(true)
+    expect(authCsv.text).toContain('paracetamol,Paracetamol,Acetaminophen')
+
     for (const path of ['/admin', '/admin/new', `/admin/${sampleId}/edit`, '/']) {
       const page = await request(app).get(path).set('Cookie', allCookies)
       expect(page.status).toBe(200)

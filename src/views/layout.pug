@@ -3,7 +3,7 @@ html(lang="vi")
 	head
 		meta(charset="UTF-8")
 		meta(name="viewport", content="width=device-width, initial-scale=1.0")
-		meta(name="theme-color", content="#f5f8f6")
+		meta(name="theme-color", content="#f7f9f8")
 		meta(name="description", content="Thư viện thông tin thuốc dễ tra cứu, có lưu ý an toàn và nguồn tham khảo.")
 		title= title
 		link(rel="preconnect", href="https://fonts.googleapis.com")
@@ -18,6 +18,7 @@ html(lang="vi")
 					span.brand-mark(aria-hidden="true")
 						span.brand-mark-dot
 					span.brand-name Kusuriso
+					span.brand-tag Clinical
 				nav.primary-nav(aria-label="Điều hướng chính")
 					a.nav-link(href="/#thu-vien") Thư viện
 					if isAdmin
@@ -28,7 +29,28 @@ html(lang="vi")
 						form.logout-form(method="post", action="/admin/logout")
 							input(type="hidden", name="_csrf", value=csrfToken)
 							button.nav-link.logout-button(type="submit") Đăng xuất
+					button.theme-toggle(type="button", data-theme-toggle, aria-pressed="false", aria-label="Chuyển giao diện sáng hoặc tối", title="Đổi giao diện sáng/tối")
+						span.theme-toggle-icon(aria-hidden="true", data-theme-icon) ◐
+						span.theme-toggle-label(data-theme-label) Tối
 			block content
+			if pageType === 'home' || pageType === 'detail'
+				aside.compare-dock(data-compare-dock, hidden, aria-label="Thanh so sánh thuốc")
+					div.compare-dock-info
+						span.compare-dock-badge(data-compare-count) 0/3
+						div.compare-dock-chips(data-compare-chips)
+						p.compare-dock-hint(data-compare-hint) Chọn 2–3 thuốc để so sánh trực tiếp
+					div.compare-dock-actions
+						button.button.button-primary(type="button", data-compare-open, disabled) So sánh thuốc
+						button.text-action(type="button", data-compare-clear) Xóa chọn
+				div.compare-modal(data-compare-modal, hidden, role="dialog", aria-modal="true", aria-labelledby="compare-modal-title")
+					div.compare-modal-backdrop(data-compare-close)
+					div.compare-modal-panel(tabindex="-1", data-compare-panel)
+						div.compare-modal-header
+							div
+								p.eyebrow SO SÁNH LÂM SÀNG
+								h2#compare-modal-title So sánh thông tin thuốc
+							button.icon-button(type="button", data-compare-close, aria-label="Đóng cửa sổ so sánh") ×
+						div.compare-modal-body(data-compare-body)
 			footer.site-footer
-				p.footer-disclaimer Thông tin chỉ nhằm mục đích tham khảo, không thay thế chẩn đoán hay tư vấn của bác sĩ, dược sĩ.
-				span.footer-brand KUSURISO · THƯ VIỆN SỨC KHỎE
+				p.footer-disclaimer Thông tin chỉ nhằm mục đích tham khảo lâm sàng, không thay thế chẩn đoán hay chỉ định của bác sĩ, dược sĩ.
+				span.footer-brand KUSURISO · v2.0 CLINICAL REFERENCE

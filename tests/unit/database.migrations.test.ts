@@ -144,10 +144,20 @@ describe('schema version verification and runner', () => {
 })
 
 describe('separated demo seed data', () => {
-  it('loads demo medicines from database/seeds and keeps server.ts decoupled from seeding', async () => {
+  it('loads 24 demo medicines across 8 categories and preserves initial slugs and search invariants', async () => {
     const medicines = await loadSeedMedicines()
-    expect(medicines).toHaveLength(6)
-    expect(medicines.map((medicine) => medicine.slug)).toContain('paracetamol')
+    expect(medicines).toHaveLength(24)
+    const slugs = medicines.map((medicine) => medicine.slug)
+    expect(slugs).toEqual(
+      expect.arrayContaining(['paracetamol', 'ibuprofen', 'cetirizine', 'omeprazole', 'amoxicillin', 'metformin']),
+    )
+    const categories = new Set(medicines.map((medicine) => medicine.category))
+    expect(categories.size).toBe(8)
+    for (const medicine of medicines) {
+      const searchable = [medicine.name, medicine.genericName, ...medicine.brands].join(' ').toLowerCase()
+      expect(searchable).not.toContain('khó thở')
+      expect(searchable).not.toContain('kho tho')
+    }
 
     const serverSource = await readFile(path.resolve(process.cwd(), 'src/server.ts'), 'utf8')
     const databaseSource = await readFile(path.resolve(process.cwd(), 'src/database/database.ts'), 'utf8')

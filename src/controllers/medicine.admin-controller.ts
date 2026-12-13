@@ -1,4 +1,5 @@
 import type { Request, Response } from 'express'
+import { buildMedicinesCsv } from '../helpers/csv.js'
 import { stringValue } from '../helpers/string.js'
 import { emptyMedicine, medicineInput } from '../mappers/medicine.mapper.js'
 import type { MedicineInput } from '../models/medicine.model.js'
@@ -14,11 +15,28 @@ import {
 import { isMedicineId } from '../validators/medicine.validator.js'
 
 export async function index(req: Request, res: Response) {
+  const medicines = await listMedicines()
+  const stats = {
+    total: medicines.length,
+    categoriesCount: new Set(medicines.map((medicine) => medicine.category)).size,
+    featuredCount: medicines.filter((medicine) => medicine.featured).length,
+    demoCount: medicines.filter((medicine) => medicine.is_demo).length,
+  }
   res.render('admin/index', {
     title: 'Quản trị thư viện | Kusuriso',
-    medicines: await listMedicines(),
+    medicines,
+    stats,
     notice: noticeText(stringValue(req.query.status)),
   })
+}
+
+export async function exportCsv(_req: Request, res: Response) {
+  const medicines = await listMedicines()
+  const csv = buildMedicinesCsv(medicines)
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8')
+  res.setHeader('Content-Disposition', 'attachment; filename="kusuriso-medicines.csv"')
+  res.setHeader('Cache-Control', 'no-store')
+  res.send(csv)
 }
 
 export async function newForm(_req: Request, res: Response) {

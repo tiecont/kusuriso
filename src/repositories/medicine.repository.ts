@@ -48,6 +48,16 @@ export async function getMedicineBySlug(slug: string): Promise<Medicine | undefi
   return rows[0]
 }
 
+export async function findRelatedByCategory(category: string, excludeSlug: string, limit = 3): Promise<Medicine[]> {
+  if (!category.trim()) return []
+  const safeLimit = Math.min(Math.max(Math.trunc(limit) || 3, 1), 12)
+  const { rows } = await pool.query<Medicine>(
+    'SELECT * FROM medicines WHERE category = $1 AND slug <> $2 ORDER BY featured DESC, name ASC LIMIT $3',
+    [category.trim(), excludeSlug, safeLimit],
+  )
+  return rows
+}
+
 export async function getMedicinesBySlugs(slugs: string[]): Promise<Medicine[]> {
   if (!slugs.length) return []
   const { rows } = await pool.query<Medicine>(

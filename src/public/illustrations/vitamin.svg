@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" role="img" aria-label="Minh họa nhóm Vitamin và Khoáng chất">
+  <defs>
+    <linearGradient id="bg-vit" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FFFBEB"/>
+      <stop offset="100%" stop-color="#FEF3C7"/>
+    </linearGradient>
+    <linearGradient id="sun-vit" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#D97706"/>
+      <stop offset="100%" stop-color="#F59E0B"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="400" fill="url(#bg-vit)"/>
+  <circle cx="125" cy="95" r="95" fill="#FDE68A" opacity="0.48"/>
+  <circle cx="520" cy="315" r="120" fill="#FFFFFF" opacity="0.65"/>
+  <g transform="translate(320 200)">
+    <circle r="116" fill="#FFFFFF" stroke="#FCD34D" stroke-width="4"/>
+    <circle r="68" fill="url(#sun-vit)"/>
+    <circle r="44" fill="#FEF3C7" opacity="0.45"/>
+    <g stroke="#F59E0B" stroke-width="5" stroke-linecap="round">
+      <line x1="0" y1="-98" x2="0" y2="-82"/>
+      <line x1="0" y1="82" x2="0" y2="98"/>
+      <line x1="-98" y1="0" x2="-82" y2="0"/>
+      <line x1="82" y1="0" x2="98" y2="0"/>
+      <line x1="-69" y1="-69" x2="-58" y2="-58"/>
+      <line x1="58" y1="58" x2="69" y2="69"/>
+      <line x1="69" y1="-69" x2="58" y2="-58"/>
+      <line x1="-58" y1="58" x2="-69" y2="69"/>
+    </g>
+    <circle r="22" fill="#FFFFFF"/>
+  </g>
+</svg>

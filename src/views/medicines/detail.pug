@@ -5,7 +5,9 @@ block content
 		p.breadcrumb
 			a(href="/") Thư viện thuốc
 			span(aria-hidden="true") /
-			span= medicine.category
+			a(href='/?' + new URLSearchParams({ category: medicine.category }) + '#thu-vien')= medicine.category
+			span(aria-hidden="true") /
+			span= medicine.name
 
 		section.detail-header
 			div.detail-heading
@@ -21,8 +23,13 @@ block content
 				if medicine.brands.length
 					p.detail-brands Tên thương mại thường gặp: #{medicine.brands.join(' · ')}
 				p.detail-summary= medicine.summary
+				div.detail-actions
+					button.button.button-secondary.compare-toggle(type="button", data-compare-toggle, data-slug=medicine.slug, data-name=medicine.name, aria-pressed="false") + So sánh
+					button.button.button-secondary(type="button", data-copy-generic, data-copy-value=medicine.generic_name || medicine.name) Sao chép hoạt chất
+					button.button.button-secondary(type="button", data-print-page) In tờ thông tin
+				p.compare-notice(data-compare-notice, role="status", aria-live="polite", hidden)
 			div.detail-image-wrap
-				img.detail-image(src=medicine.image_url || '/medicine-placeholder.svg', alt=medicine.image_url ? 'Hình ảnh của ' + medicine.name : '', width="640", height="400")
+				img.detail-image(src=medicineArtwork(medicine), alt=medicine.image_url ? 'Hình ảnh của ' + medicine.name : 'Minh họa nhóm ' + medicine.category, width="640", height="400")
 
 		aside.safety-banner(role="note")
 			span.safety-icon(aria-hidden="true") !
@@ -30,32 +37,69 @@ block content
 				strong Lưu ý quan trọng
 				p Thông tin dưới đây mang tính tham khảo. Liều dùng và cách dùng phụ thuộc từng người, dạng thuốc và chỉ định của nhân viên y tế.
 
-		section.detail-sections(aria-label="Thông tin thuốc")
-			article.info-section
-				span.section-index 01
-				div
-					h2 Thuốc này là gì?
-					p= medicine.description
-			article.info-section
-				span.section-index 02
-				div
-					h2 Công dụng thường gặp
-					p= medicine.uses
-			article.info-section
-				span.section-index 03
-				div
-					h2 Cách dùng
-					p= medicine.directions
-			article.info-section
-				span.section-index 04
-				div
-					h2 Tác dụng không mong muốn
-					p= medicine.side_effects
-			article.info-section.warning-section
-				span.section-index 05
-				div
-					h2 Thận trọng
-					p= medicine.warnings
+		div.detail-layout
+			aside.detail-toc(aria-label="Mục lục thông tin thuốc")
+				p.toc-title Nội dung chuyên luận
+				nav.toc-nav
+					a.toc-link(href="#tong-quan")
+						span.toc-num 01
+						span Tổng quan
+					a.toc-link(href="#cong-dung")
+						span.toc-num 02
+						span Công dụng
+					a.toc-link(href="#cach-dung")
+						span.toc-num 03
+						span Cách dùng
+					a.toc-link(href="#tac-dung-phu")
+						span.toc-num 04
+						span Tác dụng không mong muốn
+					a.toc-link(href="#than-trong")
+						span.toc-num 05
+						span Thận trọng
+
+			section.detail-sections(aria-label="Thông tin thuốc")
+				article.info-section#tong-quan
+					span.section-index 01
+					div
+						h2 Thuốc này là gì?
+						p= medicine.description
+				article.info-section#cong-dung
+					span.section-index 02
+					div
+						h2 Công dụng thường gặp
+						p= medicine.uses
+				article.info-section#cach-dung
+					span.section-index 03
+					div
+						h2 Cách dùng
+						p= medicine.directions
+				article.info-section.caution-section#tac-dung-phu
+					span.section-index 04
+					div
+						h2 Tác dụng không mong muốn
+						p= medicine.side_effects
+				article.info-section.warning-section#than-trong
+					span.section-index 05
+					div
+						h2 Thận trọng
+						p= medicine.warnings
+
+		if relatedMedicines && relatedMedicines.length
+			section.related-section(aria-labelledby="related-heading")
+				div.related-heading
+					p.eyebrow CÙNG NHÓM ĐIỀU TRỊ
+					h2#related-heading Thuốc cùng nhóm điều trị
+				div.related-grid
+					each item in relatedMedicines
+						a.related-card(href="/thuoc/" + item.slug)
+							div.related-card-media
+								img(src=medicineArtwork(item), alt="", width="640", height="400", loading="lazy")
+							div.related-card-body
+								span.related-category= item.category
+								h3= item.name
+								if item.generic_name && item.generic_name !== item.name
+									p.generic-name= item.generic_name
+								p.related-summary= item.summary
 
 		p.detail-back
 			a.button.button-secondary(href="/") ← Quay lại thư viện

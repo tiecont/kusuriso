@@ -4,6 +4,18 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.0] - 2026-12-13
+
+### Added
+
+- **Expanded Clinical Drug Library (24 Monographs, 8 Categories):** Expanded `database/seeds/demo-medicines.json` from 6 to 24 curated Vietnamese clinical monographs across 8 therapeutic categories (`Giảm đau · Hạ sốt`, `Giảm đau · Kháng viêm`, `Kháng sinh kê đơn`, `Tiêu hóa`, `Dị ứng · Hô hấp`, `Tim mạch · Huyết áp`, `Vitamin · Khoáng chất`, `Da liễu · Nội tiết`) with idempotent `is_demo` seed upserts.
+- **Editorial Category Artwork System:** Added 8 bespoke medical-editorial SVG covers under `src/public/illustrations/` and `src/helpers/medicine-artwork.ts` resolving uploaded photos first, category illustrations second, and `/medicine-placeholder.svg` as fallback.
+- **Global Search Shortcut & Quick Filters:** Added `Cmd+K` / `Ctrl+K` / `/` search focus, popular active-ingredient quick-pick chips, and therapeutic category filter pills on `/`.
+- **Side-by-Side Medicine Comparison (`So sánh thuốc`):** Added `+ So sánh` selection on cards and detail pages, a floating comparison dock bar (`1–3` medicines), and an accessible clinical comparison modal fetching `/api/medicines/by-slug`.
+- **Upgraded Detail Monograph:** Added sticky desktop Table of Contents rail, "In tờ thông tin" print action with `@media print` stylesheet, "Sao chép hoạt chất" clipboard action, and "Thuốc cùng nhóm điều trị" related medicines via `findRelatedByCategory`.
+- **Upgraded Admin Console & Protected CSV Export:** Added KPI summary bar, live Vietnamese diacritic-insensitive table filter, and authenticated `GET /admin/export.csv` with UTF-8 BOM and RFC 4180 + spreadsheet formula-injection protection (`src/helpers/csv.ts`).
+- **Clinical Luxury UI & Dark Mode:** Redesigned `src/public/styles.css` with alabaster/slate/medical-teal palette, amber caution and rose warning safety cards, responsive desktop/mobile layout, and persisted `[data-theme="dark"]` mode toggle.
+
 ## [1.0.0] - 2026-12-12
 
 ### Added
