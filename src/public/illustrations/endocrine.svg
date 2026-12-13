@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" role="img" aria-label="Minh họa nhóm Da liễu và Nội tiết">
+  <defs>
+    <linearGradient id="bg-endo" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#F5F3FF"/>
+      <stop offset="100%" stop-color="#EDE9FE"/>
+    </linearGradient>
+    <linearGradient id="ring-endo" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#6D28D9"/>
+      <stop offset="100%" stop-color="#0F766E"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="400" fill="url(#bg-endo)"/>
+  <circle cx="520" cy="95" r="105" fill="#DDD6FE" opacity="0.5"/>
+  <circle cx="115" cy="310" r="115" fill="#FFFFFF" opacity="0.6"/>
+  <g transform="translate(320 200)">
+    <circle r="114" fill="#FFFFFF" stroke="#C4B5FD" stroke-width="4"/>
+    <ellipse rx="84" ry="34" transform="rotate(-30)" fill="none" stroke="url(#ring-endo)" stroke-width="6"/>
+    <ellipse rx="84" ry="34" transform="rotate(30)" fill="none" stroke="#0F766E" stroke-width="5" opacity="0.75"/>
+    <circle r="22" fill="#7C3AED"/>
+    <circle cx="-68" cy="-38" r="9" fill="#0F766E"/>
+    <circle cx="68" cy="38" r="9" fill="#7C3AED"/>
+  </g>
+</svg>

@@ -39,7 +39,21 @@ export async function seedDatabase(seedsDir?: string): Promise<void> {
         id, slug, name, generic_name, brands, category, summary, description,
         uses, directions, side_effects, warnings, image_url, featured, is_demo
       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, true)
-      ON CONFLICT (slug) DO NOTHING`,
+      ON CONFLICT (slug) DO UPDATE SET
+        name = EXCLUDED.name,
+        generic_name = EXCLUDED.generic_name,
+        brands = EXCLUDED.brands,
+        category = EXCLUDED.category,
+        summary = EXCLUDED.summary,
+        description = EXCLUDED.description,
+        uses = EXCLUDED.uses,
+        directions = EXCLUDED.directions,
+        side_effects = EXCLUDED.side_effects,
+        warnings = EXCLUDED.warnings,
+        image_url = COALESCE(medicines.image_url, EXCLUDED.image_url),
+        featured = EXCLUDED.featured,
+        updated_at = now()
+      WHERE medicines.is_demo = true`,
       [
         medicine.id,
         medicine.slug,

@@ -1,12 +1,54 @@
 ;(() => {
   const storageKey = 'kusuriso:preferences:v1'
   const fallbackImage = '/medicine-placeholder.svg'
-  const defaults = { favorites: [], recent: [], view: 'grid', filter: 'all', scrollPositions: {} }
+  const maxCompareItems = 3
+  const defaults = {
+    favorites: [],
+    recent: [],
+    compare: [],
+    view: 'grid',
+    filter: 'all',
+    theme: 'light',
+    scrollPositions: {},
+  }
   const grid = document.querySelector('[data-medicine-grid]')
   const originalCards = grid ? [...grid.querySelectorAll('[data-medicine-card]')] : []
+  const knownMedicineNames = new Map()
   let savedRequest = 0
   let recentRequest = 0
+  let compareRequest = 0
+  let compareNoticeTimer = 0
+  let lastModalTrigger = null
   let restoreInitialScroll = null
+
+  function normalizeText(value) {
+    return String(value || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/đ/g, 'd')
+      .replace(/Đ/g, 'D')
+      .toLowerCase()
+      .trim()
+  }
+
+  function categoryIllustrationUrl(category) {
+    const normalized = normalizeText(category)
+    if (!normalized) return fallbackImage
+    const rules = [
+      [/khang viem|nsaid/, '/illustrations/antiinflammatory.svg'],
+      [/giam dau|ha sot/, '/illustrations/analgesic.svg'],
+      [/khang sinh|nhiem khuan/, '/illustrations/antibiotic.svg'],
+      [/tieu hoa|da day|ruot/, '/illustrations/digestive.svg'],
+      [/di ung|ho hap|histamine/, '/illustrations/respiratory.svg'],
+      [/tim mach|huyet ap|mo mau/, '/illustrations/cardio.svg'],
+      [/vitamin|khoang chat/, '/illustrations/vitamin.svg'],
+      [/da lieu|noi tiet|tieu duong|dai thao duong|tuyen giap/, '/illustrations/endocrine.svg'],
+    ]
+    for (const [pattern, path] of rules) {
+      if (pattern.test(normalized)) return path
+    }
+    return fallbackImage
+  }
 
   function loadPreferences() {
     try {
@@ -31,8 +73,12 @@
         recent: [
           ...new Set(Array.isArray(value.recent) ? value.recent.filter((item) => typeof item === 'string') : []),
         ].slice(0, 8),
+        compare: [
+          ...new Set(Array.isArray(value.compare) ? value.compare.filter((item) => typeof item === 'string') : []),
+        ].slice(0, maxCompareItems),
         view: value.view === 'list' ? 'list' : 'grid',
         filter: value.filter === 'saved' ? 'saved' : 'all',
+        theme: value.theme === 'dark' ? 'dark' : 'light',
         scrollPositions,
       }
     } catch {
@@ -41,6 +87,32 @@
   }
 
   const preferences = loadPreferences()
+
+  function collectKnownNames() {
+    document.querySelectorAll('[data-slug][data-name]').forEach((element) => {
+      const slug = element.dataset.slug
+      const name = element.dataset.name
+      if (slug && name) knownMedicineNames.set(slug, name)
+    })
+  }
+  collectKnownNames()
+
+  function applyTheme() {
+    const isDark = preferences.theme === 'dark'
+    document.documentElement.dataset.theme = isDark ? 'dark' : 'light'
+    const themeMeta = document.querySelector('meta[name="theme-color"]')
+    if (themeMeta) themeMeta.setAttribute('content', isDark ? '#0b1215' : '#f7f9f8')
+
+    document.querySelectorAll('[data-theme-toggle]').forEach((button) => {
+      button.setAttribute('aria-pressed', String(isDark))
+      button.setAttribute('aria-label', isDark ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối')
+      const icon = button.querySelector('[data-theme-icon]')
+      const label = button.querySelector('[data-theme-label]')
+      if (icon) icon.textContent = isDark ? '☀' : '◐'
+      if (label) label.textContent = isDark ? 'Sáng' : 'Tối'
+    })
+  }
+  applyTheme()
 
   document.addEventListener(
     'error',
@@ -74,13 +146,74 @@
     if (count) count.textContent = String(preferences.favorites.length)
   }
 
-  function safeImageUrl(value) {
-    if (typeof value !== 'string' || !value) return fallbackImage
+  function setCompareNotice(message) {
+    window.clearTimeout(compareNoticeTimer)
+    document.querySelectorAll('[data-compare-notice]').forEach((notice) => {
+      notice.textContent = message
+      notice.hidden = !message
+    })
+    if (message) {
+      compareNoticeTimer = window.setTimeout(() => setCompareNotice(''), 3500)
+    }
+  }
+
+  function refreshCompareUI() {
+    document.querySelectorAll('[data-compare-toggle]').forEach((button) => {
+      const slug = button.dataset.slug || ''
+      const name = button.dataset.name || slug
+      const selected = preferences.compare.includes(slug)
+      button.setAttribute('aria-pressed', String(selected))
+      button.classList.toggle('is-selected', selected)
+      button.setAttribute('aria-label', `${selected ? 'Bỏ so sánh' : 'So sánh'} ${name}`)
+      button.textContent = selected ? '✓ Đang so sánh' : '+ So sánh'
+    })
+
+    const dock = document.querySelector('[data-compare-dock]')
+    if (!dock) return
+
+    const countBadge = dock.querySelector('[data-compare-count]')
+    const chipsWrap = dock.querySelector('[data-compare-chips]')
+    const hint = dock.querySelector('[data-compare-hint]')
+    const openBtn = dock.querySelector('[data-compare-open]')
+
+    const count = preferences.compare.length
+    dock.hidden = count === 0
+    if (countBadge) countBadge.textContent = `${count}/${maxCompareItems}`
+
+    if (chipsWrap) {
+      chipsWrap.replaceChildren()
+      for (const slug of preferences.compare) {
+        const chip = document.createElement('span')
+        chip.className = 'compare-chip'
+        const label = document.createElement('span')
+        label.textContent = knownMedicineNames.get(slug) || slug
+        const remove = document.createElement('button')
+        remove.type = 'button'
+        remove.className = 'compare-chip-remove'
+        remove.dataset.compareRemove = slug
+        remove.setAttribute('aria-label', `Bỏ ${knownMedicineNames.get(slug) || slug} khỏi so sánh`)
+        remove.textContent = '×'
+        chip.append(label, remove)
+        chipsWrap.append(chip)
+      }
+    }
+
+    if (hint) {
+      hint.textContent =
+        count < 2 ? 'Chọn thêm ít nhất 1 thuốc để so sánh' : `Sẵn sàng so sánh ${count} thuốc song song`
+    }
+    if (openBtn instanceof HTMLButtonElement) {
+      openBtn.disabled = count < 2
+    }
+  }
+
+  function safeImageUrl(value, category = '') {
+    if (typeof value !== 'string' || !value.trim()) return categoryIllustrationUrl(category)
     try {
       const url = new URL(value, location.origin)
-      return ['http:', 'https:'].includes(url.protocol) ? url.href : fallbackImage
+      return ['http:', 'https:'].includes(url.protocol) ? url.href : categoryIllustrationUrl(category)
     } catch {
-      return fallbackImage
+      return categoryIllustrationUrl(category)
     }
   }
 
@@ -88,6 +221,7 @@
     const slug = String(medicine.slug || '')
     const name = String(medicine.name || 'Thuốc chưa có tên')
     const category = String(medicine.category || 'Chưa phân nhóm')
+    knownMedicineNames.set(slug, name)
     const detailUrl = `/thuoc/${encodeURIComponent(slug)}`
     const card = document.createElement('article')
     card.className = 'medicine-card'
@@ -103,8 +237,10 @@
     imageLink.setAttribute('aria-hidden', 'true')
     const image = document.createElement('img')
     image.className = 'card-image'
-    image.src = safeImageUrl(medicine.image_url)
+    image.src = safeImageUrl(medicine.image_url, category)
     image.alt = ''
+    image.width = 640
+    image.height = 400
     image.loading = 'lazy'
     imageLink.append(image)
 
@@ -168,11 +304,26 @@
       contentLink.append(brandList)
     }
 
-    const readMore = document.createElement('span')
+    const footer = document.createElement('div')
+    footer.className = 'card-footer'
+    const readMore = document.createElement('a')
     readMore.className = 'read-more'
+    readMore.href = detailUrl
     readMore.textContent = 'Xem thông tin'
-    contentLink.append(readMore)
-    content.append(contentLink)
+
+    const compareButton = document.createElement('button')
+    compareButton.className = 'compare-toggle'
+    compareButton.type = 'button'
+    compareButton.dataset.compareToggle = ''
+    compareButton.dataset.slug = slug
+    compareButton.dataset.name = name
+    const isCompared = preferences.compare.includes(slug)
+    compareButton.setAttribute('aria-pressed', String(isCompared))
+    compareButton.setAttribute('aria-label', `${isCompared ? 'Bỏ so sánh' : 'So sánh'} ${name}`)
+    compareButton.textContent = isCompared ? '✓ Đang so sánh' : '+ So sánh'
+
+    footer.append(readMore, compareButton)
+    content.append(contentLink, footer)
     card.append(imageWrap, content)
     return card
   }
@@ -225,6 +376,7 @@
       if (noSaved) noSaved.hidden = cards.length > 0
       if (resultCount) resultCount.textContent = `${cards.length} mục đã lưu`
       refreshFavoriteButtons()
+      refreshCompareUI()
       restoreInitialScroll?.()
     } catch {
       if (request !== savedRequest) return
@@ -284,28 +436,31 @@
       return
     }
 
-    const medicines = await Promise.all(
-      preferences.recent.map(async (slug) => {
-        try {
-          const response = await fetch(`/api/medicines/${encodeURIComponent(slug)}`, {
-            headers: { Accept: 'application/json' },
-          })
-          return response.ok ? await response.json() : null
-        } catch {
-          return null
-        }
-      }),
-    )
+    const slugs = preferences.recent.map((slug) => encodeURIComponent(slug)).join(',')
+    let medicines = []
+    try {
+      const response = await fetch(`/api/medicines/by-slug?slugs=${slugs}`, {
+        headers: { Accept: 'application/json' },
+      })
+      if (response.ok) {
+        const data = await response.json()
+        if (Array.isArray(data)) medicines = data
+      }
+    } catch {
+      medicines = []
+    }
     if (request !== recentRequest) return
 
     list.replaceChildren()
-    for (const medicine of medicines.filter(Boolean)) {
+    for (const medicine of medicines) {
+      if (!medicine || !medicine.slug) continue
+      knownMedicineNames.set(medicine.slug, String(medicine.name || ''))
       const link = document.createElement('a')
       link.className = 'recent-card'
       link.href = `/thuoc/${encodeURIComponent(medicine.slug)}`
 
       const image = document.createElement('img')
-      image.src = safeImageUrl(medicine.image_url)
+      image.src = safeImageUrl(medicine.image_url, medicine.category)
       image.alt = ''
       image.loading = 'lazy'
 
@@ -320,10 +475,169 @@
       list.append(link)
     }
     section.hidden = list.childElementCount === 0
+    refreshCompareUI()
   }
+
+  function buildComparisonTable(medicines) {
+    const scrollWrap = document.createElement('div')
+    scrollWrap.className = 'compare-table-scroll'
+
+    const table = document.createElement('table')
+    table.className = 'compare-table'
+
+    const thead = document.createElement('thead')
+    const headRow = document.createElement('tr')
+    const corner = document.createElement('th')
+    corner.scope = 'col'
+    corner.textContent = 'Tiêu chí lâm sàng'
+    headRow.append(corner)
+
+    for (const med of medicines) {
+      const th = document.createElement('th')
+      th.scope = 'col'
+      const titleLink = document.createElement('a')
+      titleLink.className = 'compare-med-link'
+      titleLink.href = `/thuoc/${encodeURIComponent(med.slug)}`
+      titleLink.textContent = String(med.name || '')
+      const cat = document.createElement('span')
+      cat.className = 'compare-med-cat'
+      cat.textContent = String(med.category || '')
+      th.append(titleLink, cat)
+      headRow.append(th)
+    }
+    thead.append(headRow)
+
+    const fields = [
+      { label: 'Hoạt chất', value: (med) => med.generic_name || med.name || '—' },
+      {
+        label: 'Tên thương mại',
+        value: (med) => (Array.isArray(med.brands) && med.brands.length ? med.brands.join(' · ') : '—'),
+      },
+      { label: 'Tổng quan', value: (med) => med.summary || '—' },
+      { label: 'Công dụng', value: (med) => med.uses || '—' },
+      { label: 'Cách dùng', value: (med) => med.directions || '—' },
+      { label: 'Tác dụng phụ', value: (med) => med.side_effects || '—', tone: 'caution' },
+      { label: 'Thận trọng', value: (med) => med.warnings || '—', tone: 'warning' },
+    ]
+
+    const tbody = document.createElement('tbody')
+    for (const field of fields) {
+      const row = document.createElement('tr')
+      if (field.tone) row.className = `compare-row-${field.tone}`
+      const rowHead = document.createElement('th')
+      rowHead.scope = 'row'
+      rowHead.textContent = field.label
+      row.append(rowHead)
+
+      for (const med of medicines) {
+        const td = document.createElement('td')
+        td.textContent = String(field.value(med))
+        row.append(td)
+      }
+      tbody.append(row)
+    }
+
+    table.append(thead, tbody)
+    scrollWrap.append(table)
+    return scrollWrap
+  }
+
+  async function openCompareModal(triggerElement) {
+    const modal = document.querySelector('[data-compare-modal]')
+    const body = document.querySelector('[data-compare-body]')
+    const panel = document.querySelector('[data-compare-panel]')
+    if (!modal || !body || preferences.compare.length < 2) return
+
+    lastModalTrigger = triggerElement || document.activeElement
+    modal.hidden = false
+    document.body.classList.add('has-modal')
+    if (panel instanceof HTMLElement) panel.focus()
+
+    body.replaceChildren()
+    const loading = document.createElement('p')
+    loading.className = 'compare-loading'
+    loading.textContent = 'Đang tải dữ liệu so sánh...'
+    body.append(loading)
+
+    const request = ++compareRequest
+    try {
+      const slugs = preferences.compare.map((slug) => encodeURIComponent(slug)).join(',')
+      const response = await fetch(`/api/medicines/by-slug?slugs=${slugs}`, { headers: { Accept: 'application/json' } })
+      if (!response.ok) throw new Error('Không thể tải dữ liệu so sánh.')
+      const medicines = await response.json()
+      if (request !== compareRequest) return
+
+      if (!Array.isArray(medicines) || medicines.length < 2) {
+        const empty = document.createElement('p')
+        empty.className = 'compare-loading'
+        empty.textContent = 'Không đủ dữ liệu để so sánh. Vui lòng chọn lại ít nhất 2 thuốc.'
+        body.replaceChildren(empty)
+        return
+      }
+      for (const med of medicines) {
+        if (med.slug && med.name) knownMedicineNames.set(med.slug, med.name)
+      }
+      refreshCompareUI()
+      body.replaceChildren(buildComparisonTable(medicines))
+    } catch {
+      if (request !== compareRequest) return
+      const err = document.createElement('p')
+      err.className = 'compare-loading'
+      err.textContent = 'Không thể tải dữ liệu so sánh. Vui lòng thử lại.'
+      body.replaceChildren(err)
+    }
+  }
+
+  function closeCompareModal() {
+    const modal = document.querySelector('[data-compare-modal]')
+    if (!modal || modal.hidden) return
+    modal.hidden = true
+    document.body.classList.remove('has-modal')
+    if (lastModalTrigger instanceof HTMLElement) lastModalTrigger.focus()
+    lastModalTrigger = null
+  }
+
+  function isEditableTarget(target) {
+    if (!(target instanceof HTMLElement)) return false
+    const tag = target.tagName
+    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable
+  }
+
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') {
+      closeCompareModal()
+      return
+    }
+
+    const isCmdK = (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k'
+    const isSlash =
+      event.key === '/' && !event.metaKey && !event.ctrlKey && !event.altKey && !isEditableTarget(event.target)
+    if (!isCmdK && !isSlash) return
+
+    const searchInput = document.querySelector('#medicine-search')
+    if (searchInput instanceof HTMLInputElement) {
+      event.preventDefault()
+      searchInput.focus()
+      searchInput.select()
+      return
+    }
+
+    if (document.body.dataset.page === 'detail') {
+      event.preventDefault()
+      window.location.href = '/#search'
+    }
+  })
 
   document.addEventListener('click', (event) => {
     const target = event.target instanceof Element ? event.target : null
+
+    if (target?.closest('[data-theme-toggle]')) {
+      preferences.theme = preferences.theme === 'dark' ? 'light' : 'dark'
+      savePreferences()
+      applyTheme()
+      return
+    }
+
     const favoriteButton = target?.closest('[data-favorite-toggle]')
     if (favoriteButton) {
       const slug = favoriteButton.dataset.slug
@@ -334,6 +648,81 @@
       savePreferences()
       refreshFavoriteButtons()
       refreshLibrary()
+      return
+    }
+
+    const compareButton = target?.closest('[data-compare-toggle]')
+    if (compareButton) {
+      const slug = compareButton.dataset.slug
+      const name = compareButton.dataset.name
+      if (!slug) return
+      if (name) knownMedicineNames.set(slug, name)
+      if (preferences.compare.includes(slug)) {
+        preferences.compare = preferences.compare.filter((item) => item !== slug)
+        setCompareNotice('')
+      } else if (preferences.compare.length >= maxCompareItems) {
+        setCompareNotice(`Chỉ chọn tối đa ${maxCompareItems} thuốc để so sánh cùng lúc.`)
+        return
+      } else {
+        preferences.compare = [...preferences.compare, slug]
+        setCompareNotice('')
+      }
+      savePreferences()
+      refreshCompareUI()
+      return
+    }
+
+    const removeCompare = target?.closest('[data-compare-remove]')
+    if (removeCompare) {
+      const slug = removeCompare.dataset.compareRemove
+      preferences.compare = preferences.compare.filter((item) => item !== slug)
+      setCompareNotice('')
+      savePreferences()
+      refreshCompareUI()
+      return
+    }
+
+    if (target?.closest('[data-compare-clear]')) {
+      preferences.compare = []
+      setCompareNotice('')
+      savePreferences()
+      refreshCompareUI()
+      return
+    }
+
+    const openCompare = target?.closest('[data-compare-open]')
+    if (openCompare) {
+      openCompareModal(openCompare)
+      return
+    }
+
+    if (target?.closest('[data-compare-close]')) {
+      closeCompareModal()
+      return
+    }
+
+    if (target?.closest('[data-print-page]')) {
+      window.print()
+      return
+    }
+
+    const copyBtn = target?.closest('[data-copy-generic]')
+    if (copyBtn instanceof HTMLButtonElement) {
+      const value = copyBtn.dataset.copyValue || ''
+      if (!value) return
+      const originalLabel = copyBtn.dataset.originalLabel || copyBtn.textContent || 'Sao chép hoạt chất'
+      copyBtn.dataset.originalLabel = originalLabel
+      navigator.clipboard?.writeText(value).then(
+        () => {
+          copyBtn.textContent = '✓ Đã sao chép'
+          window.setTimeout(() => {
+            copyBtn.textContent = originalLabel
+          }, 1800)
+        },
+        () => {
+          copyBtn.textContent = originalLabel
+        },
+      )
       return
     }
 
@@ -370,6 +759,26 @@
   document.querySelector('[data-category-filter]')?.addEventListener('change', (event) => {
     event.currentTarget.form?.requestSubmit()
   })
+
+  const adminFilter = document.querySelector('[data-admin-filter]')
+  if (adminFilter instanceof HTMLInputElement) {
+    const rows = [...document.querySelectorAll('.medicine-table tbody tr')]
+    const countBadge = document.querySelector('[data-admin-visible-count]')
+    const emptyFilter = document.querySelector('[data-admin-empty-filter]')
+
+    adminFilter.addEventListener('input', () => {
+      const term = normalizeText(adminFilter.value)
+      let visibleCount = 0
+      for (const row of rows) {
+        const matches = !term || normalizeText(row.textContent).includes(term)
+        row.hidden = !matches
+        if (matches) visibleCount += 1
+      }
+      if (countBadge) countBadge.textContent = String(visibleCount)
+      if (emptyFilter) emptyFilter.hidden = visibleCount > 0 || rows.length === 0
+    })
+  }
+
   document.querySelectorAll('[data-delete-name]').forEach((form) => {
     form.addEventListener('submit', (event) => {
       if (!confirm(`Xóa ${form.dataset.deleteName} khỏi thư viện?`)) event.preventDefault()
@@ -380,12 +789,15 @@
   window.addEventListener('storage', (event) => {
     if (event.key && event.key !== storageKey) return
     Object.assign(preferences, loadPreferences())
+    applyTheme()
     refreshFavoriteButtons()
+    refreshCompareUI()
     refreshLibrary()
     if (document.body.dataset.page === 'home') renderRecentItems()
   })
 
   refreshFavoriteButtons()
+  refreshCompareUI()
   refreshLibrary()
 
   if (document.body.dataset.page === 'detail') {
@@ -394,10 +806,40 @@
       preferences.recent = [slug, ...preferences.recent.filter((item) => item !== slug)].slice(0, 8)
       savePreferences()
     }
+
+    const tocLinks = [...document.querySelectorAll('.toc-link')]
+    const sections = tocLinks
+      .map((link) => {
+        const id = link.getAttribute('href')?.replace(/^#/, '')
+        return id ? document.getElementById(id) : null
+      })
+      .filter(Boolean)
+
+    if ('IntersectionObserver' in window && sections.length) {
+      const setActiveToc = (id) => {
+        tocLinks.forEach((link) => {
+          link.classList.toggle('is-active', link.getAttribute('href') === `#${id}`)
+        })
+      }
+      setActiveToc(sections[0].id)
+      const observer = new IntersectionObserver(
+        (entries) => {
+          const visible = entries.find((entry) => entry.isIntersecting)
+          if (visible?.target?.id) setActiveToc(visible.target.id)
+        },
+        { rootMargin: '-20% 0px -65% 0px', threshold: 0 },
+      )
+      sections.forEach((section) => observer.observe(section))
+    }
   }
 
   if (document.body.dataset.page === 'home') {
     renderRecentItems()
+
+    if (location.hash === '#search') {
+      const searchInput = document.querySelector('#medicine-search')
+      if (searchInput instanceof HTMLInputElement) searchInput.focus()
+    }
 
     const scrollKey = `${location.pathname}${location.search}`
     const navigation = performance.getEntriesByType('navigation')[0]

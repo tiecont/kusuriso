@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" role="img" aria-label="Minh họa nhóm Tiêu hóa">
+  <defs>
+    <linearGradient id="bg-dig" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ECFDF5"/>
+      <stop offset="100%" stop-color="#D1FAE5"/>
+    </linearGradient>
+    <linearGradient id="drop-dig" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#059669"/>
+      <stop offset="100%" stop-color="#0F766E"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="400" fill="url(#bg-dig)"/>
+  <path d="M0 240 C160 175 260 305 420 230 C520 185 590 215 640 200 L640 400 L0 400 Z" fill="#FFFFFF" opacity="0.6"/>
+  <circle cx="505" cy="95" r="88" fill="#A7F3D0" opacity="0.45"/>
+  <g transform="translate(320 198)">
+    <circle r="102" fill="#FFFFFF" stroke="#6EE7B7" stroke-width="4"/>
+    <path d="M0 -64 C42 -12 56 22 56 46 A56 56 0 1 1 -56 46 C-56 22 -42 -12 0 -64 Z" fill="url(#drop-dig)"/>
+    <path d="M-20 34 C-18 52 -4 62 12 62" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" opacity="0.8"/>
+  </g>
+  <circle cx="152" cy="116" r="18" fill="none" stroke="#10B981" stroke-width="3" opacity="0.4"/>
+</svg>

@@ -7,37 +7,60 @@ block content
 				p.eyebrow KHU VỰC QUẢN TRỊ
 				h1 Thư viện thuốc
 				p.intro-note #{medicines.length} mục thông tin đang được xuất bản
-			a.button.button-primary(href="/admin/new")
+			div.admin-heading-actions
+				a.button.button-secondary(href="/admin/export.csv") Xuất CSV
+				a.button.button-primary(href="/admin/new")
 					span.button-plus(aria-hidden="true") +
 					span Thêm thuốc
-			if notice
-				p.notice(role="status")= notice
+		if notice
+			p.notice(role="status")= notice
+
+		if stats
+			section.admin-kpis(aria-label="Chỉ số thư viện thuốc")
+				article.kpi-card
+					span.kpi-label Tổng số thuốc
+					strong.kpi-value= stats.total
+				article.kpi-card
+					span.kpi-label Nhóm điều trị
+					strong.kpi-value= stats.categoriesCount
+				article.kpi-card
+					span.kpi-label Nổi bật
+					strong.kpi-value= stats.featuredCount
+				article.kpi-card
+					span.kpi-label Nội dung minh họa
+					strong.kpi-value= stats.demoCount
 
 		section.admin-list(aria-labelledby="admin-list-heading")
 			div.admin-list-heading
-				h2#admin-list-heading Tất cả thuốc
-				span.section-count= medicines.length
+				div.admin-list-title
+					h2#admin-list-heading Tất cả thuốc
+					span.section-count(data-admin-visible-count)= medicines.length
+				if medicines.length
+					div.admin-filter-wrap
+						label.visually-hidden(for="admin-table-filter") Lọc danh sách thuốc
+						input#admin-table-filter.admin-filter-input(type="search", data-admin-filter, placeholder="Lọc nhanh theo tên, hoạt chất hoặc nhóm...", autocomplete="off")
 			if medicines.length
 				div.table-scroll(tabindex="0", role="region", aria-label="Danh sách thuốc, cuộn ngang để xem các cột")
 					table.medicine-table
 						thead
 							tr
 								th(scope="col") Tên thuốc
+								th(scope="col") Hoạt chất
 								th(scope="col") Nhóm
-								th(scope="col") Cập nhật
 								th(scope="col") Thao tác
 						tbody
 							each medicine in medicines
 								tr
 									td
 										div.table-medicine-name
-											img.table-thumb(src=medicine.image_url || '/medicine-placeholder.svg', alt="", width="40", height="40", loading="lazy")
+											img.table-thumb(src=medicineArtwork(medicine), alt="", width="40", height="40", loading="lazy")
 											div
 												strong= medicine.name
-												span= medicine.generic_name || 'Chưa khai báo hoạt chất'
+												span Cập nhật #{medicine.updated_at.toLocaleDateString('vi-VN')}#{medicine.featured ? ' · Nổi bật' : ''}
+									td
+										span.table-generic= medicine.generic_name || 'Chưa khai báo hoạt chất'
 									td
 										span.table-category= medicine.category
-									td= medicine.updated_at.toLocaleDateString('vi-VN')
 									td
 										div.table-actions
 											a.text-action(href="/thuoc/" + medicine.slug) Xem
@@ -45,5 +68,6 @@ block content
 											form.inline-form(method="post", action="/admin/" + medicine.id + "/delete", data-delete-name=medicine.name)
 												input(type="hidden", name="_csrf", value=csrfToken)
 												button.text-action.delete-action(type="submit") Xóa
+				p.admin-empty(data-admin-empty-filter, hidden) Không có mục thuốc nào khớp với từ khóa lọc.
 			else
 				p.admin-empty Chưa có mục thuốc nào trong thư viện.

@@ -6,6 +6,7 @@ const repository = vi.hoisted(() => ({
   listMedicines: vi.fn(),
   getCategories: vi.fn(),
   getMedicineBySlug: vi.fn(),
+  findRelatedByCategory: vi.fn(),
   getMedicinesBySlugs: vi.fn(),
   getMedicineById: vi.fn(),
   createMedicine: vi.fn(),
@@ -16,8 +17,14 @@ const storage = vi.hoisted(() => ({ saveMedicineImage: vi.fn(), removeMedicineIm
 vi.mock('../../src/repositories/medicine.repository.js', () => repository)
 vi.mock('../../src/services/image-storage.service.js', () => storage)
 
-const { createMedicine, updateMedicine, deleteMedicine, getMedicineCatalog, MedicineValidationError } =
-  await import('../../src/services/medicine.service.js')
+const {
+  createMedicine,
+  updateMedicine,
+  deleteMedicine,
+  findRelatedByCategory,
+  getMedicineCatalog,
+  MedicineValidationError,
+} = await import('../../src/services/medicine.service.js')
 
 const input: MedicineInput = {
   name: 'Test medicine',
@@ -137,5 +144,11 @@ describe('medicine service', () => {
     })
     await expect(deleteMedicine(existing.id)).resolves.toEqual(existing)
     expect(storage.removeMedicineImage).toHaveBeenCalledWith(existing.image_url)
+  })
+
+  it('delegates related medicines lookup by category excluding the current slug', async () => {
+    repository.findRelatedByCategory.mockResolvedValue([existing])
+    await expect(findRelatedByCategory('Giảm đau · Hạ sốt', 'paracetamol', 3)).resolves.toEqual([existing])
+    expect(repository.findRelatedByCategory).toHaveBeenCalledWith('Giảm đau · Hạ sốt', 'paracetamol', 3)
   })
 })
